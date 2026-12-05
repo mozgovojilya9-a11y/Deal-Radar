@@ -5,17 +5,17 @@ export const LOCALES = ["nl", "en"] as const;
 export type Locale = (typeof LOCALES)[number];
 export const DEFAULT_LOCALE: Locale = "nl";
 
-export type PageKey = "home" | "how" | "features" | "categories" | "about" | "faq" | "contact" | "privacy" | "terms";
+export type PageKey = "home" | "how" | "features" | "categories" | "download" | "about" | "faq" | "contact" | "privacy" | "terms";
 export type SubPageKey = Exclude<PageKey, "home">;
 
 /** Localised, human-readable URL slugs. Changing one changes a public URL — keep them stable. */
 export const SLUGS: Record<Locale, Record<SubPageKey, string>> = {
   nl: {
-    how: "hoe-het-werkt", features: "functies", categories: "categorieen", about: "over-ons",
+    how: "hoe-het-werkt", features: "functies", categories: "categorieen", download: "downloaden", about: "over-ons",
     faq: "veelgestelde-vragen", contact: "contact", privacy: "privacy", terms: "voorwaarden",
   },
   en: {
-    how: "how-it-works", features: "features", categories: "categories", about: "about",
+    how: "how-it-works", features: "features", categories: "categories", download: "download", about: "about",
     faq: "faq", contact: "contact", privacy: "privacy", terms: "terms",
   },
 };

@@ -10,6 +10,7 @@ import { Icon, type IconName } from "./Icon";
 import { GROUP_ICON } from "./DealViews";
 import { CategoryCards, Cta, FaqList, FEATURE_ICON, PageHero, Pipeline, StatusBadge, STEP_ICON, Why } from "./Sections";
 import { DemoSection } from "./DemoSection";
+import { InstallSection } from "./InstallSection";
 
 type P = { locale: Locale; t: Dictionary; feed: SiteFeed };
 
@@ -109,6 +110,26 @@ export function CategoriesPage({ locale, t, feed }: P) {
         </div>
       </section>
       <Cta t={t} />
+    </>
+  );
+}
+
+export function DownloadPage({ locale, t }: P) {
+  return (
+    <>
+      <PageHero locale={locale} t={t} eyebrow={t.download.eyebrow} title={t.download.title} intro={t.download.intro} />
+      <InstallSection t={t} />
+      {siteConfig.telegramAppUrl ? (
+        <section className="sec" style={{ paddingTop: 0 }}>
+          <div className="wrap">
+            <div className="callout rv">
+              <div className="callout-ico"><Icon name="send" size={20} /></div>
+              <div><h3>{t.download.noteTitle}</h3><p>{t.download.noteBody}</p></div>
+              <a className="btn btn-ghost" href={siteConfig.telegramAppUrl} target="_blank" rel="noopener noreferrer">{t.common.openTelegram}<Icon name="external" size={16} /></a>
+            </div>
+          </div>
+        </section>
+      ) : null}
     </>
   );
 }

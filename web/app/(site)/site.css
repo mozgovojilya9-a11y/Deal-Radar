@@ -417,6 +417,11 @@ a.channel:hover { border-color: var(--line-3); background: var(--surface-2); }
 }
 
 /* Responsive */
+@media (max-width: 1180px) {
+  .nav { display: none; }
+  .menu-btn { display: grid; }
+  .hdr-actions .lang, .hdr-actions .btn { display: none; }
+}
 @media (max-width: 1080px) {
   .nav { display: none; }
   .menu-btn { display: grid; }
@@ -480,4 +485,20 @@ a.channel:hover { border-color: var(--line-3); background: var(--surface-2); }
   .drow-right { grid-column: 2; text-align: left; display: flex; align-items: center; gap: 10px; }
   .demo-bar { padding: 14px; }
   .demo-body { padding: 14px; }
+}
+
+/* Download page: install button and per-platform steps */
+.install-cta { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; margin-bottom: 24px; }
+.install-done { display: inline-flex; align-items: center; gap: 8px; color: var(--accent); font-weight: 700; }
+.install-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.install-card.on { border-color: var(--accent-line); box-shadow: inset 0 0 0 1px var(--accent-line); }
+.install-card-head { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
+.install-card-head .pipe-ico { margin: 0; flex: none; }
+.install-badge { margin-left: auto; padding: 3px 10px; border-radius: 99px; background: var(--accent-bg); color: var(--accent); font-size: 12px; font-weight: 800; }
+.install-steps { display: grid; gap: 10px; padding-left: 20px; color: var(--soft); line-height: 1.5; }
+.callout:has(> .btn) { grid-template-columns: auto 1fr auto; align-items: center; }
+@media (max-width: 720px) {
+  .install-grid { grid-template-columns: 1fr; }
+  .callout:has(> .btn) { grid-template-columns: auto 1fr; }
+  .callout:has(> .btn) > .btn { grid-column: 1 / -1; justify-self: start; }
 }

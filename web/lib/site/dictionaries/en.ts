@@ -21,6 +21,10 @@ export const en: Dictionary = {
         title: "Categories — which products Deal Radar tracks",
         description: "AirPods, Ray-Ban Meta, PlayStation, cameras, DJI drones, Michael Kors, microphones and more: the product searches the scanner actually runs on Marktplaats.",
       },
+      download: {
+        title: "Download Deal Radar — app for iPhone, Android, Mac and Windows",
+        description: "Install Deal Radar straight from your browser on iPhone, Android, Mac or Windows. No App Store and no Telegram needed: its own icon, its own window, always up to date.",
+      },
       about: {
         title: "About Deal Radar — an independent project by Illia Mozghovoi",
         description: "Why Deal Radar exists, how it is built and what it does and does not promise. An independent second-hand deal finder for the Netherlands.",
@@ -48,6 +52,7 @@ export const en: Dictionary = {
     how: "How It Works",
     features: "Features",
     categories: "Categories",
+    download: "Download",
     about: "About",
     faq: "FAQ",
     contact: "Contact",
@@ -463,6 +468,24 @@ export const en: Dictionary = {
     ranking: "Top by estimated profit",
     history: "Preview — a history view for users is in development",
     noData: "No current listing with this data in the feed — shown when available.",
+  },
+  download: {
+    eyebrow: "Download",
+    title: "Deal Radar on your phone and computer",
+    intro: "Deal Radar installs straight from your browser — no App Store and no Telegram needed. You get its own icon and its own window, and the app always updates itself.",
+    installNow: "Install Deal Radar",
+    installHint: "Your browser supports one-click install.",
+    installed: "Deal Radar is already installed on this device.",
+    openApp: "Open the app",
+    thisDevice: "This device",
+    platforms: [
+      { key: "iphone", title: "iPhone and iPad", steps: ["Open the app in Safari with the “Open the app” button.", "Tap Share (the square with the arrow up).", "Choose “Add to Home Screen” and tap Add."] },
+      { key: "android", title: "Android", steps: ["Open the app in Chrome.", "Tap the menu ⋮ → “Install app” (or “Add to Home screen”).", "Confirm with Install."] },
+      { key: "mac", title: "Mac", steps: ["Chrome or Edge: click the install icon in the address bar, or choose “Install Deal Radar” in the menu.", "Safari: open the app, then choose File → “Add to Dock”."] },
+      { key: "windows", title: "Windows", steps: ["Open the app in Edge or Chrome.", "Click the install icon in the address bar, or menu ⋯ → Apps → “Install Deal Radar”.", "Deal Radar then appears in the Start menu and on the taskbar."] },
+    ],
+    noteTitle: "Prefer Telegram?",
+    noteBody: "Deal Radar also works as a Mini App in Telegram, with alerts about new deals.",
   },
   footer: {
     tagline: "Find undervalued products before everyone else.",

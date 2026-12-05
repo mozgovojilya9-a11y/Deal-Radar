@@ -7,8 +7,8 @@ import { href, LOCALES, pageFromSlug, type Dictionary, type Locale, type PageKey
 import { siteConfig } from "@/site-config";
 import { Icon } from "./Icon";
 
-type NavKey = "home" | "how" | "features" | "categories" | "about" | "faq" | "contact";
-const NAV: NavKey[] = ["home", "how", "features", "categories", "about", "faq", "contact"];
+type NavKey = "home" | "how" | "features" | "categories" | "download" | "about" | "faq" | "contact";
+const NAV: NavKey[] = ["home", "how", "features", "categories", "download", "about", "faq", "contact"];
 
 function currentPage(pathname: string, locale: Locale): PageKey | null {
   const parts = pathname.split("/").filter(Boolean);

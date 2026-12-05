@@ -19,6 +19,10 @@ export const nl = {
         title: "Categorieën — welke producten Deal Radar volgt",
         description: "AirPods, Ray-Ban Meta, PlayStation, camera's, DJI-drones, Michael Kors, microfoons en meer: de zoekopdrachten die de scanner echt op Marktplaats uitvoert.",
       },
+      download: {
+        title: "Deal Radar downloaden — app voor iPhone, Android, Mac en Windows",
+        description: "Installeer Deal Radar rechtstreeks vanuit je browser op iPhone, Android, Mac of Windows. Geen App Store en geen Telegram nodig: eigen icoon, eigen venster, altijd up-to-date.",
+      },
       about: {
         title: "Over Deal Radar — een onafhankelijk project van Illia Mozghovoi",
         description: "Waarom Deal Radar bestaat, hoe het gebouwd is en wat het wel en niet belooft. Een onafhankelijke deal finder voor de Nederlandse tweedehandsmarkt.",
@@ -46,6 +50,7 @@ export const nl = {
     how: "Hoe het werkt",
     features: "Functies",
     categories: "Categorieën",
+    download: "Downloaden",
     about: "Over ons",
     faq: "FAQ",
     contact: "Contact",
@@ -461,6 +466,24 @@ export const nl = {
     ranking: "Top op geschatte winst",
     history: "Voorbeeld — een geschiedenisweergave voor gebruikers is in ontwikkeling",
     noData: "Er staat nu geen advertentie met deze gegevens in de feed — wordt getoond zodra beschikbaar.",
+  },
+  download: {
+    eyebrow: "Downloaden",
+    title: "Deal Radar op je telefoon en computer",
+    intro: "Deal Radar installeer je rechtstreeks vanuit je browser — zonder App Store en zonder Telegram. Je krijgt een eigen icoon en een eigen venster, en de app werkt zichzelf altijd bij.",
+    installNow: "Deal Radar installeren",
+    installHint: "Je browser ondersteunt installeren met één klik.",
+    installed: "Deal Radar is al geïnstalleerd op dit apparaat.",
+    openApp: "Open de app",
+    thisDevice: "Dit apparaat",
+    platforms: [
+      { key: "iphone", title: "iPhone en iPad", steps: ["Open de app in Safari met de knop „Open de app”.", "Tik op Delen (het vierkant met de pijl omhoog).", "Kies „Zet op beginscherm” en tik op Voeg toe."] },
+      { key: "android", title: "Android", steps: ["Open de app in Chrome.", "Tik op het menu ⋮ → „App installeren” (of „Toevoegen aan startscherm”).", "Bevestig met Installeren."] },
+      { key: "mac", title: "Mac", steps: ["Chrome of Edge: klik op het installatie-icoon in de adresbalk of kies in het menu „Deal Radar installeren”.", "Safari: open de app en kies in het menu Archief → „Voeg toe aan Dock”."] },
+      { key: "windows", title: "Windows", steps: ["Open de app in Edge of Chrome.", "Klik op het installatie-icoon in de adresbalk, of menu ⋯ → Apps → „Deal Radar installeren”.", "Deal Radar staat daarna in het Startmenu en op de taakbalk."] },
+    ],
+    noteTitle: "Liever Telegram?",
+    noteBody: "Deal Radar werkt ook als Mini App in Telegram, met meldingen over nieuwe deals.",
   },
   footer: {
     tagline: "Vind ondergewaardeerde producten vóór iedereen.",

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { EMPTY_FEED, getSiteFeed } from "@/lib/site/feed";
 import { getDictionary, href, isLocale, LOCALES, pageFromSlug, SLUGS, SUB_PAGES, type SubPageKey } from "@/lib/site/i18n";
 import { absolute, pageMetadata } from "@/lib/site/seo";
-import { AboutPage, CategoriesPage, ContactPage, FaqPage, FeaturesPage, HowPage, LegalPage } from "../../components/Pages";
+import { AboutPage, CategoriesPage, ContactPage, DownloadPage, FaqPage, FeaturesPage, HowPage, LegalPage } from "../../components/Pages";
 import { JsonLd } from "../../components/JsonLd";
 
 export const dynamicParams = false;
@@ -59,6 +59,7 @@ export default async function SubPage({ params }: { params: Params }) {
       {page === "how" && <HowPage {...props} />}
       {page === "features" && <FeaturesPage {...props} />}
       {page === "categories" && <CategoriesPage {...props} />}
+      {page === "download" && <DownloadPage {...props} />}
       {page === "about" && <AboutPage {...props} />}
       {page === "faq" && <FaqPage {...props} />}
       {page === "contact" && <ContactPage {...props} />}

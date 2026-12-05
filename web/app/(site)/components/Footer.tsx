@@ -23,6 +23,7 @@ export function Footer({ locale, t }: { locale: Locale; t: Dictionary }) {
               <li><Link href={href(locale, "how")}>{t.nav.how}</Link></li>
               <li><Link href={href(locale, "features")}>{t.nav.features}</Link></li>
               <li><Link href={href(locale, "categories")}>{t.nav.categories}</Link></li>
+              <li><Link href={href(locale, "download")}>{t.nav.download}</Link></li>
               <li><a href={siteConfig.appPath}>{t.nav.open}</a></li>
             </ul>
           </div>
