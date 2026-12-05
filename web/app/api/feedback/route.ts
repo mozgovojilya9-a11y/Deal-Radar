@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { rateAllowed, verifyInitData } from "@/lib/telegram-auth";
+import { visitorAllowed, visitorFrom } from "@/lib/visitor";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -21,9 +21,8 @@ export async function POST(request: NextRequest) {
   let body: { initData?: string; title?: string; url?: string; price?: number; marketValue?: number | null; kind?: string };
   try { body = await request.json() as typeof body; }
   catch { return NextResponse.json({ error: "Некорректный JSON." }, { status: 400 }); }
-  const userId = verifyInitData(body.initData || "", token);
-  if (!userId) return NextResponse.json({ error: "Сообщить об ошибке можно внутри Telegram." }, { status: 401 });
-  if (!rateAllowed("feedback:" + userId, 10)) return NextResponse.json({ error: "Слишком много сообщений, попробуйте через минуту." }, { status: 429 });
+  const visitor = visitorFrom(request, body.initData || "");
+  if (!visitorAllowed(visitor, "feedback", { perMinute: 10, webPerMinute: 5, webPerDay: 20 })) return NextResponse.json({ error: "Слишком много сообщений, попробуйте позже." }, { status: 429 });
   const kind = KINDS[String(body.kind || "")];
   const title = String(body.title || "").trim().slice(0, 200);
   const url = String(body.url || "");
@@ -31,7 +30,9 @@ export async function POST(request: NextRequest) {
   const price = Number.isFinite(Number(body.price)) ? "€" + Number(body.price) : "—";
   const market = body.marketValue != null && Number.isFinite(Number(body.marketValue)) ? "€" + Number(body.marketValue) : "—";
   const text = ["<b>Deal Radar — ошибка в оценке</b>", escapeHtml(kind), "", escapeHtml(title), `Цена: ${price} · рынок: ${market}`, escapeHtml(url)].join("\n");
-  const chatId = process.env.CONTACT_TELEGRAM_CHAT_ID?.trim() || userId;
+  // Reports go to the owner's chat; without one, a Telegram user gets their own report back, a web visitor cannot send.
+  const chatId = process.env.CONTACT_TELEGRAM_CHAT_ID?.trim() || (visitor.telegram ? visitor.id : "");
+  if (!chatId) return NextResponse.json({ error: "Отправка сообщений об ошибках сейчас недоступна." }, { status: 503 });
   try {
     const response = await fetch(`https://api.telegram.org/bot${token}/sendMessage`, {
       method: "POST", headers: { "Content-Type": "application/json" },

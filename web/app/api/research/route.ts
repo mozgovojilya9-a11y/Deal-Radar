@@ -3,7 +3,7 @@ import { offerLimits, resaleEconomics, PROFITABILITY } from "@/lib/economics";
 import { isMarktplaats, researchMarket, type ResearchProgress } from "@/lib/market-research";
 import { understandQuery } from "@/lib/query-understanding";
 import { requireAccess } from "@/lib/access";
-import { rateAllowed, verifyInitData } from "@/lib/telegram-auth";
+import { visitorAllowed, visitorFrom } from "@/lib/visitor";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -16,8 +16,6 @@ const HEADERS = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosnif
  * radius). Other sites only supply the independent market value and are never offered for buying.
  */
 export async function POST(request: NextRequest) {
-  const token = process.env.TELEGRAM_TOKEN;
-  if (!token) return NextResponse.json({ error: "TELEGRAM_TOKEN не настроен." }, { status: 503, headers: HEADERS });
   let body: {
     initData?: string; query?: string; maxPrice?: number | null; minPrice?: number | null;
     includeUsed?: boolean; includeNew?: boolean; includeRefurbished?: boolean;
@@ -25,11 +23,12 @@ export async function POST(request: NextRequest) {
   };
   try { body = await request.json() as typeof body; }
   catch { return NextResponse.json({ error: "Некорректный JSON." }, { status: 400, headers: HEADERS }); }
-  const userId = verifyInitData(body.initData || "", token);
-  if (!userId) return NextResponse.json({ error: "Откройте исследование внутри Telegram." }, { status: 401, headers: HEADERS });
+  const visitor = visitorFrom(request, body.initData || "");
   const denied = await requireAccess(request, body);
   if (denied) return denied;
-  if (!rateAllowed("research:" + userId, 5)) return NextResponse.json({ error: "Лимит исследований: не более 5 запусков в минуту." }, { status: 429, headers: HEADERS });
+  if (!visitorAllowed(visitor, "research", { perMinute: 5, webPerMinute: 3, webPerDay: 15 })) {
+    return NextResponse.json({ error: visitor.telegram ? "Лимит исследований: не более 5 запусков в минуту." : "Лимит поиска для веб-версии: до 3 в минуту и 15 в день." }, { status: 429, headers: HEADERS });
+  }
 
   const rawQuery = String(body.query || "").trim().replace(/\s+/g, " ");
   // Russian product words, typos and spacing -> a clean model query.

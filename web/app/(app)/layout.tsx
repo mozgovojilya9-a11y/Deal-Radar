@@ -5,7 +5,10 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Deal Radar — умный поиск выгодных покупок",
   description: "Находите объявления Marktplaats заметно дешевле рыночной цены.",
-  applicationName: "Deal Radar"
+  applicationName: "Deal Radar",
+  // Installed from Safari ("На экран Домой" / "Добавить в Dock"): opens as an app without browser bars.
+  appleWebApp: { capable: true, title: "Deal Radar", statusBarStyle: "default" },
+  formatDetection: { telephone: false },
 };
 
 export const viewport: Viewport = {

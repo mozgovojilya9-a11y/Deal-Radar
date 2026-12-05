@@ -13,6 +13,7 @@ import { CatalogTab, NO_FILTERS, SORTS, type CatalogFilters, type Sort } from ".
 import { ExploreTab } from "./components/tabs/ExploreTab";
 import { ProfileTab, type TelegramProfile } from "./components/tabs/ProfileTab";
 import { SavedTab } from "./components/tabs/SavedTab";
+import { InstallPrompt } from "./components/InstallPrompt";
 import { useTelegramTheme } from "./components/theme";
 import { Paywall, SubscriptionCard, TrialBanner, useSubscription } from "./components/Subscription";
 import { Icon, type IconName } from "./components/ui";
@@ -207,6 +208,7 @@ export default function HomePage() {
       </header>
 
       <TrialBanner subscription={subscription} onUpgrade={() => setPaywallOpen(true)} />
+      <InstallPrompt />
 
       <div className="tab-view" key={tab}>
         {locked && tab !== "profile" ? (

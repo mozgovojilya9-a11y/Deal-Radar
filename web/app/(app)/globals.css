@@ -746,3 +746,12 @@ button.kpi:hover { border-color: var(--line-2); transform: translateY(-1px); }
 .auth-checklist { margin-top: 10px; }
 .auth-checklist summary { cursor: pointer; font-weight: 700; font-size: 13.5px; }
 @media (max-width: 560px) { .auth-pill { bottom: auto; top: 36px; left: 6px; } }
+
+/* Install hint for the web version (browser, not Telegram, not installed yet). */
+.install-prompt { display: flex; align-items: center; gap: 12px; margin: 12px 0 4px; padding: 12px 14px; border: 1px solid var(--accent-line); border-radius: var(--r-l); background: var(--accent-bg); }
+.install-mark { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 10px; background: #a7f36b; color: #0c1308; font-size: 20px; font-weight: 800; }
+.install-text { display: grid; gap: 2px; min-width: 0; flex: 1; }
+.install-text b { font-size: 14px; }
+.install-text span { color: var(--soft); font-size: 12.5px; line-height: 1.35; }
+.install-button { flex: none; padding: 8px 14px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-weight: 800; font-size: 13px; }
+.install-close { flex: none; width: 28px; height: 28px; border-radius: 99px; color: var(--muted); font-size: 18px; }

@@ -37,7 +37,6 @@ export function ProductAdvisor({ deal }: { deal: Deal }) {
     const text = question.trim();
     if (!text || loading) return;
     const initData = window.Telegram?.WebApp?.initData || "";
-    if (!initData) { setError("Открой приложение внутри Telegram, чтобы задать вопрос AI."); return; }
     const history = [...messages, { role: "user" as const, text }];
     setMessages(history);
     setInput("");

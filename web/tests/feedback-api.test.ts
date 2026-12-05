@@ -14,11 +14,16 @@ function initData(id: number) {
 const call = (body: unknown) => POST(new NextRequest("http://x/api/feedback", { method: "POST", body: JSON.stringify(body) }));
 const valid = { kind: "wrong_model", title: "Canon <R6>", url: "https://www.marktplaats.nl/v/a/m1", price: 900, marketValue: 1500 };
 
-test("a report without valid Telegram identity is refused and nothing is sent", async () => {
-  let called = false;
-  globalThis.fetch = (async () => { called = true; return new Response("{}"); }) as typeof fetch;
-  assert.equal((await call({ ...valid, initData: "hash=bad" })).status, 401);
-  assert.equal(called, false);
+test("a web report (no valid Telegram identity) goes only to the owner's chat", async () => {
+  let sent: { chat_id: string } | null = null;
+  globalThis.fetch = (async (_url: unknown, init: RequestInit) => { sent = JSON.parse(String(init.body)); return new Response("{}"); }) as typeof fetch;
+  delete process.env.CONTACT_TELEGRAM_CHAT_ID;
+  assert.equal((await call({ ...valid, initData: "hash=bad" })).status, 503);
+  assert.equal(sent, null);
+  process.env.CONTACT_TELEGRAM_CHAT_ID = "999";
+  assert.equal((await call({ ...valid, initData: "hash=bad" })).status, 200);
+  assert.equal(sent!.chat_id, "999");
+  delete process.env.CONTACT_TELEGRAM_CHAT_ID;
 });
 
 test("a report reaches the reporter's chat with escaped text", async () => {

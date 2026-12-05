@@ -106,7 +106,6 @@ export function Research({ settings, onOpen }: { settings: SearchSettings; onOpe
     const text = query.trim();
     if (text.length < 3) { setError("Укажите модель, например «Sony WH-1000XM5» или «iPhone 15 Pro 256GB»."); return; }
     const initData = window.Telegram?.WebApp?.initData || "";
-    if (!initData) { setError("Откройте приложение внутри Telegram, чтобы запустить исследование."); return; }
     const id = ++requestId.current;
     setLoading(true); setError(""); setResult(null); setShowAll(false); setProgress(EMPTY_PROGRESS);
     const nextHistory = rememberQuery(history, text);

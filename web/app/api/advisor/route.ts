@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { parseDealContext, runAdvisor } from "@/lib/advisor";
-import { rateAllowed, verifyInitData } from "@/lib/telegram-auth";
+import { visitorAllowed, visitorFrom } from "@/lib/visitor";
 import { requireAccess } from "@/lib/access";
 
 export const runtime = "nodejs";
@@ -15,18 +15,17 @@ const HEADERS = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosnif
  * temporary chat; nothing is stored server-side.
  */
 export async function POST(request: NextRequest) {
-  const token = process.env.TELEGRAM_TOKEN;
-  if (!token) return NextResponse.json({ error: "TELEGRAM_TOKEN не настроен." }, { status: 503, headers: HEADERS });
-
   let body: { initData?: string; product?: Record<string, unknown>; messages?: ChatMessage[]; sessionId?: string };
   try { body = await request.json() as typeof body; }
   catch { return NextResponse.json({ error: "Некорректный запрос." }, { status: 400, headers: HEADERS }); }
 
-  const userId = verifyInitData(body.initData || "", token);
-  if (!userId) return NextResponse.json({ error: "Открой приложение внутри Telegram." }, { status: 401, headers: HEADERS });
+  // Telegram users and web visitors (installed app, browser) alike; the web has stricter limits.
+  const visitor = visitorFrom(request, body.initData || "");
   const denied = await requireAccess(request, body);
   if (denied) return denied;
-  if (!rateAllowed("advisor:" + userId, 10)) return NextResponse.json({ error: "Слишком много вопросов. Попробуй через минуту." }, { status: 429, headers: HEADERS });
+  if (!visitorAllowed(visitor, "advisor", { perMinute: 10, webPerMinute: 4, webPerDay: 30 })) {
+    return NextResponse.json({ error: visitor.telegram ? "Слишком много вопросов. Попробуй через минуту." : "Лимит вопросов AI для веб-версии: до 4 в минуту и 30 в день." }, { status: 429, headers: HEADERS });
+  }
 
   const context = body.product && typeof body.product === "object" ? parseDealContext(body.product) : null;
   if (!context) return NextResponse.json({ error: "Не передан товар для консультации." }, { status: 400, headers: HEADERS });
