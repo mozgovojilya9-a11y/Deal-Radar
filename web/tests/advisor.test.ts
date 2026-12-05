@@ -98,3 +98,14 @@ test("when Amazon has no verified price the answer says so instead of showing Ma
   assert.equal(report.shops[0].found, false);
   assert.match(report.shops[0].note, /не найдена/);
 });
+
+test("price answers always state the new price in shops, or that none was found", async () => {
+  const { withNewPrice, detectIntent } = await import("../lib/advisor");
+  const block = { headline: 410, note: "самая низкая цена среди 6 предложений магазинов" };
+  assert.match(withNewPrice("Б/у около €245 [2].", block, "price"), /^Новый в магазинах: €\s?410/);
+  assert.equal(withNewPrice("Новый €410 на bol.com, б/у €245.", block, "price"), "Новый €410 на bol.com, б/у €245.");
+  assert.match(withNewPrice("Б/у около €245.", null, "price"), /Цену нового в магазинах сейчас не нашёл/);
+  assert.equal(withNewPrice("Проверь серийный номер.", block, "inspect"), "Проверь серийный номер.");
+  assert.equal(detectIntent("сколько стоит новый?"), "price");
+  assert.equal(detectIntent("а за сколько новые в магазине"), "price");
+});

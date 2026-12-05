@@ -87,7 +87,7 @@ const euro = (value: number | null | undefined) => value == null || !Number.isFi
 
 export function detectIntent(question: string): Intent {
   const text = question.toLowerCase();
-  if (/(сколько стоит|цен[аыуе]|стоимост|почём|почем|price|prijs|kost|how much|сколько сто)/.test(text)) return "price";
+  if (/(сколько стоит|цен[аыуе]|стоимост|почём|почем|price|prijs|kost|how much|сколько сто|нов(?:ый|ая|ое|ого|ом|ые|ых)\b|в магазин|nieuwprijs|winkel)/.test(text)) return "price";
   if (/(перепрод|заработ|прибыл|resale|profit|winst|доход|roi)/.test(text)) return "resale";
   if (/(стоит ли|покупать|брать|выгодн|worth|buy|kopen|сделк|торг)/.test(text)) return "buy";
   if (/(осмотр|провер|обратить вниман|подделк|оригинал|fake|вопрос.*продавц|встреч|inspect|check)/.test(text)) return "inspect";
@@ -377,7 +377,7 @@ export async function runAdvisor(context: DealContext, messages: Array<{ role: "
     "Оценку сканера называй независимой оценкой Deal Radar, а не ценой магазина.",
     "answer: прямой ответ на вопрос пользователя, максимум 3 коротких предложения или 4 пункта списка через «• ». Без вступлений, без повторов, без общих рассуждений.",
     "Если пользователь назвал магазин (computed.requestedShops) — начни ответ с цены в этом магазине или прямо скажи, что там цена не найдена; не подменяй её ценами Marktplaats.",
-    "Если вопрос о цене — первым словом назови сумму из computed. Если вопрос об осмотре или проверке — дай конкретные проверки для этой модели (серийный номер, привязка аккаунта, батарея, комплектность и т. п.).",
+    "Если вопрос о цене — сначала цена нового в магазинах из computed.newPrice (сумма и где), затем б/у цена из computed.usedPrice и независимая оценка Deal Radar. Если computed.newPrice равен null — прямо скажи, что цену нового в магазинах не нашёл. Если вопрос об осмотре или проверке — дай конкретные проверки для этой модели (серийный номер, привязка аккаунта, батарея, комплектность и т. п.).",
     "Ссылайся на источники маркерами [номер] только из списка sources.",
     "decision: можешь сделать решение осторожнее, чем computed.verdict, только по существенной причине из данных объявления. reason — одна фраза до 120 символов.",
     "risks: до 3 существенных рисков именно этого объявления, каждый до 90 символов; не повторяй общие советы.",
@@ -399,7 +399,7 @@ export async function runAdvisor(context: DealContext, messages: Array<{ role: "
     const clean = (value: string, limit: number) => stripUnsupportedAmounts(String(value || ""), allowed)
       .replace(/\[(\d+)\]/g, (marker, id: string) => validIds.has(Number(id)) ? marker : "")
       .slice(0, limit).trim();
-    report.answer = clean(result.answer, 700);
+    report.answer = withNewPrice(clean(result.answer, 700), report.newPrice, intent);
     const order: Decision[] = ["buy", "consider", "skip"];
     // The AI may only make the verdict more cautious, never more optimistic than the numbers.
     if (order.includes(result.decision) && order.includes(report.verdict.decision)
@@ -418,6 +418,21 @@ export async function runAdvisor(context: DealContext, messages: Array<{ role: "
     };
   }
   return report;
+}
+
+/**
+ * For questions about price, buying or resale the answer always states the new price in shops (or that
+ * none was found): the AI tends to name only the used estimate.
+ */
+export function withNewPrice(answer: string, newPrice: Pick<PriceBlock, "headline" | "note"> | null, intent: Intent): string {
+  if (!["price", "buy", "resale"].includes(intent)) return answer;
+  const digits = answer.replace(/[\s.\u00a0]/g, "");
+  if (newPrice?.headline) {
+    if (digits.includes(String(Math.round(newPrice.headline)))) return answer;
+    return ("Новый в магазинах: " + euro(newPrice.headline) + (newPrice.note ? " (" + newPrice.note + ")" : "") + ". " + answer).trim();
+  }
+  if (/нов(?:ый|ая|ого|ом)/i.test(answer)) return answer;
+  return (answer + " Цену нового в магазинах сейчас не нашёл.").trim();
 }
 
 export function parseDealContext(raw: Record<string, unknown>): DealContext | null {
