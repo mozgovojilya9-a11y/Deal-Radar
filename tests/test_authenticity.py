@@ -151,3 +151,22 @@ class CacheTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GroundingBudgetTest(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        self.db.execute("CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT)")
+
+    def test_per_run_and_per_day_limits(self):
+        settings = {"grounding_per_run": 2, "grounding_per_day": 3}
+        day = 1_800_000_000
+        self.assertEqual(bot.grounding_allowance(self.db, settings, day), 2)
+        bot.use_grounding(self.db, 2, day)
+        self.assertEqual(bot.grounding_allowance(self.db, settings, day + 600), 1)
+        bot.use_grounding(self.db, 1, day + 600)
+        self.assertEqual(bot.grounding_allowance(self.db, settings, day + 1200), 0)
+        self.assertEqual(bot.grounding_allowance(self.db, settings, day + 86400), 2)  # a new day
+
+    def test_off_without_limits(self):
+        self.assertEqual(bot.grounding_allowance(self.db, {}, 1_800_000_000), 0)

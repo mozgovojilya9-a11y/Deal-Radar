@@ -33,7 +33,9 @@
 |---|---|
 | Marktplaats search API (публичный) | Объявления-кандидаты, фото, описание, координаты |
 | Страница объявления Marktplaats | Проверка «зарезервировано» / продано (404/410) |
-| Coolblue, MediaMarkt, bol.com, Alternate, beslist.nl | Цены новых товаров |
+| Coolblue, Alternate (напрямую) | Цены новых товаров |
+| BCC.nl (сравнение цен) | Цены новых в bol.com, MediaMarkt, Amazon.nl, Coolblue, Belsimpel, Kaufland — эти магазины блокируют серверы GitHub напрямую, а BCC нет (с 05.12.2026) |
+| Google Search через Gemini | Цены bol/MediaMarkt/Amazon/официальных магазинов; в сканере с лимитом 2 запроса за прогон и 150 в сутки (`grounding_per_run`, `grounding_per_day`) |
 | Refurbed.nl, MediaMarkt refurbished | Цены восстановленных |
 | Kleinanzeigen.de, Vinted | Цены б/у |
 | Brave, Bing, DuckDuckGo, Yahoo (HTML/RSS) | Поиск страниц с ценами |
@@ -41,7 +43,9 @@
 | PDOK Locatieserver | Геокодинг индексов и городов |
 | retail_prices.json | 6 ручных цен новых камер (Sony A7 IV, Fujifilm X-T5, Nikon Z6III/Z50II/Zf/Z8) |
 
-Не используются (блокируют ботов, обход защиты не делается): eBay, Back Market, Amazon, Tweakers.
+Напрямую с серверов GitHub не отвечают (проверено 05.12.2026, обход защиты не делается): bol.com, MediaMarkt, beslist.nl, kieskeurig.nl, Tweakers, eBay, Back Market; Amazon.nl — 1 ответ из 3. Их цены приходят через BCC.nl и Google Search (Gemini).
+
+**Цена нового** = нижний квартиль цен новых в магазинах (или цена официального магазина). Б/у оценка не может быть выше 90 % цены нового, если цена нового подтверждена официальным магазином или ≥2 предложениями.
 
 ## Хранилища
 

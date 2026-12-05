@@ -7,7 +7,8 @@
  */
 import { researchMarket } from "../lib/market-research";
 
-type Request = { key: string; title: string; hint?: string | null; referencePrice?: number | null };
+/** grounding: the scanner picked this model for a Google Search through Gemini (its quota is small). */
+type Request = { key: string; title: string; hint?: string | null; referencePrice?: number | null; grounding?: boolean };
 
 async function readStdin(): Promise<string> {
   const chunks: Buffer[] = [];
@@ -33,8 +34,9 @@ await Promise.all(Array.from({ length: concurrency }, async () => {
         referencePrice: request.referencePrice ?? null,
         includeMarketplace: false,
         skipBlockedRetail: true,
-        // Gemini Google Search quota is small: the scanner leaves it to interactive questions unless enabled.
-        grounding: process.env.MARKET_CLI_GROUNDING === "1",
+        // Google Search through Gemini finds shop prices (bol.com, MediaMarkt, Amazon, brand shops) that
+        // block the scanner's servers. Its quota is small, so bot.py picks which models get it.
+        grounding: request.grounding === true || process.env.MARKET_CLI_GROUNDING === "1",
         fresh: true,
         budgetMs,
       });

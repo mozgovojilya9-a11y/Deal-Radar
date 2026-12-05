@@ -1,4 +1,4 @@
-import { extractPage, textPrices, type ExtractedOffer, type OfferCondition } from "./price-extract";
+import { extractPage, parsePriceNumber, textPrices, type ExtractedOffer, type OfferCondition } from "./price-extract";
 import { buildIdentity, isGenericIdentity, matchProduct, type MatchLevel, type ProductIdentity } from "./product-identity";
 import { providerNames, safeWebUrl, searchWithFailover, type SearchAttempt, type SearchResult } from "./web-search";
 import { groundedMarketOffers } from "./grounded-search";
@@ -244,6 +244,8 @@ function classifiedOffer(row: MarktplaatsRow, host: string): Omit<MarketOffer, "
 
 const cache = new Map<string, { at: number; value: MarketResearch }>();
 const CACHE_MS = 20 * 60 * 1000;
+/** A used unit is worth at most this share of the current new price in shops. */
+export const NEW_PRICE_CAP = 0.9;
 
 /** Live progress of one research run, for the streaming /api/research answer. */
 export type ResearchProgress =
@@ -293,7 +295,9 @@ export function computeValuation(offers: MarketOffer[], segments: Record<Segment
   const q3 = percentile(prices, 0.75);
   const median = percentile(prices, 0.5);
   const spread = prices.length >= 4 && median ? Math.round(((q3! - q1!) / median) * 1000) / 1000 : null;
-  const newValue = segments.new.official?.price ?? segments.new.median;
+  // New price: what a buyer pays in a shop — the cheaper offers (lower quartile), so a marketplace
+  // seller at double the price does not pull it up. The brand's own shop wins when present.
+  const newValue = segments.new.official?.price ?? segments.new.p25;
   const refurbishedValue = segments.refurbished.median;
   const independentSources = offers.length;
   const independentDomains = new Set(offers.map((offer) => offer.domain)).size;
@@ -313,10 +317,21 @@ export function computeValuation(offers: MarketOffer[], segments: Record<Segment
       ? "найдены только цены новых/восстановленных товаров — б/у рынок вне Marktplaats не подтверждён"
       : "внешний поиск не дал достоверных цен для этой модели";
   }
-  const marketValue = prices.length >= 3 ? median : null;
+  let marketValue = prices.length >= 3 ? median : null;
+  let conservativeValue = prices.length >= 8 ? q1 : marketValue;
+  // Nobody pays more for a used unit than for a new one in a shop: a used median at or above the
+  // new price means mixed-up variants or optimistic asking prices. Needs a solid new price
+  // (the brand's own shop, or at least two shop offers of this exact model).
+  const solidNew = segments.new.official?.price ?? (segments.new.count >= 2 ? segments.new.p25 : null);
+  const usedCap = solidNew ? Math.round(solidNew * NEW_PRICE_CAP * 100) / 100 : null;
+  if (usedCap && marketValue && marketValue > usedCap) {
+    marketValue = usedCap;
+    conservativeValue = conservativeValue ? Math.min(conservativeValue, usedCap) : usedCap;
+    reason += `; б/у цены не ниже цены нового €${Math.round(solidNew!)} — оценка ограничена ${Math.round(NEW_PRICE_CAP * 100)}% от нового`;
+  }
   return {
     marketValue,
-    conservativeValue: prices.length >= 8 ? q1 : marketValue,
+    conservativeValue,
     usedValue: median,
     newValue: newValue ?? null,
     refurbishedValue: refurbishedValue ?? null,
@@ -481,6 +496,51 @@ async function fetchAlternate(name: string, deadline: number) {
   return rows;
 }
 
+const BCC_PARTNERS: Record<string, string> = {
+  "bol.com": "bol.com", "bol": "bol.com", "mediamarkt": "mediamarkt.nl", "amazon.nl": "amazon.nl", "amazon": "amazon.nl",
+  "coolblue": "coolblue.nl", "belsimpel": "belsimpel.nl", "kaufland": "kaufland.nl", "alternate": "alternate.nl", "bcc": "bcc.nl",
+  "expert": "expert.nl", "ep": "ep.nl", "wehkamp": "wehkamp.nl", "megekko": "megekko.nl", "azerty": "azerty.nl",
+};
+
+/** "Bol.com" / "MediaMarkt" / "Dectdirect.nl" → the shop's domain; BCC's own offers → bcc.nl. */
+export function bccPartnerDomain(partner: string): string {
+  const name = partner.trim().toLowerCase();
+  if (!name) return "bcc.nl";
+  if (BCC_PARTNERS[name]) return BCC_PARTNERS[name];
+  if (/^[a-z0-9-]+(?:\.[a-z0-9-]+)+$/.test(name)) return name.replace(/^www\./, "");
+  return name.replace(/[^a-z0-9-]+/g, "") + ".nl";
+}
+
+/**
+ * BCC.nl search: a price comparison whose result cards list new products of Dutch shops (bol.com,
+ * MediaMarkt, Amazon.nl, Coolblue, …) with their price. Those shops block the scanner's servers; BCC
+ * does not. Card titles can be cut off ("…"), so the product page slug carries the full name.
+ */
+export function parseBcc(html: string): Array<{ title: string; offer: Omit<MarketOffer, "id" | "match" | "matchReason" | "segment"> }> {
+  const rows: Array<{ title: string; offer: Omit<MarketOffer, "id" | "match" | "matchReason" | "segment"> }> = [];
+  const cards = [...html.matchAll(/data-click="search_results"\s+data-partner="([^"]*)"\s*>([\s\S]*?)<\/span>/gi)];
+  cards.forEach((card, index) => {
+    const end = cards[index + 1]?.index ?? Math.min(html.length, (card.index ?? 0) + 6000);
+    const chunk = html.slice(card.index ?? 0, end);
+    const priceText = chunk.match(/<span class="[^"]*\bfont-bold\b[^"]*">\s*€\s*([\d.]+(?:,\d{2}|,-)?)\s*<\/span>/i)?.[1];
+    const href = chunk.match(/href="(\/product\/[^"#?]+)"/i)?.[1];
+    const shown = stripTags(card[2]).replace(/\s*(?:\.{3}|…)\s*$/, "");
+    if (!priceText || !href || !shown) return;
+    const price = parsePriceNumber(priceText.replace(/,-$/, ""));
+    if (price === null || price <= 0) return;
+    const slugName = decodeURIComponent(href.replace(/^\/product\//, "")).replace(/[-_]+/g, " ");
+    const title = shown.length >= slugName.length ? shown : shown + " " + slugName;
+    rows.push({ title, offer: { title: shown.slice(0, 220), price, url: "https://www.bcc.nl" + href, domain: bccPartnerDomain(card[1]), method: "text", official: false, availability: "in_stock" } });
+  });
+  return rows;
+}
+
+async function fetchBcc(name: string, deadline: number) {
+  const page = await fetchPage("https://www.bcc.nl/search?q=" + encodeURIComponent(name), deadline);
+  if (!page) throw new Error("страница недоступна");
+  return parseBcc(page.html);
+}
+
 function decodeEntities(value: string): string {
   return value.replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&#x27;/g, "'").replace(/&euro;/g, "€").replace(/&nbsp;/g, " ");
 }
@@ -631,6 +691,17 @@ export async function researchMarket(title: string, options: ResearchOptions = {
       healthy("Alternate", rows.length);
       for (const row of rows) accept(row.offer, "new", row.title);
     }).catch(sourceErrors("Alternate")));
+    directTasks.push((async () => {
+      // A long name ("AirPods Pro 2 USB-C") can return only cables: then search the short model name too.
+      let rows = await fetchBcc(name, deadline);
+      if (!rows.some((row) => matchProduct(row.title, identity).level === "exact") && fallbackName && fallbackName !== name) {
+        rows = [...rows, ...(await fetchBcc(fallbackName, deadline).catch(() => []))];
+      }
+      return rows;
+    })().then((rows) => {
+      healthy("BCC", rows.length);
+      for (const row of rows) accept(row.offer, "new", row.title);
+    }).catch(sourceErrors("BCC")));
   }
   if (includeUsed) {
     directTasks.push(withFallback(fetchKleinanzeigen).then((rows) => {

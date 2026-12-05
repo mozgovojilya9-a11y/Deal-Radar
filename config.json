@@ -1145,6 +1145,8 @@
     "cache_hours": 72,
     "empty_cache_hours": 6,
     "timeout_seconds": 1200,
-    "grounding": false
+    "grounding": false,
+    "grounding_per_run": 2,
+    "grounding_per_day": 150
   }
 }

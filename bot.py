@@ -33,7 +33,8 @@ SCANNER_DATA_VERSION = "4"
 # 4: authenticity check (possible fakes are held for a manual check).
 VALUATION_RULES = 4
 # Raise when the external price search changes: models it found nothing for are searched again at once.
-RESEARCH_RULES = 2
+# 3: BCC.nl and Google Search (Gemini) for shop prices; used value capped by the new price.
+RESEARCH_RULES = 3
 FEED_SCHEMA_VERSION = 2
 HEADERS = {
     "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36",
@@ -2323,6 +2324,28 @@ def empty_streak(db, key, limit=5):
     return max(1, streak)
 
 
+def grounding_allowance(db, settings, now):
+    """Google Search lookups through Gemini this run may use: per-run and per-day limits share one free quota."""
+    per_run = int(settings.get("grounding_per_run", 0))
+    per_day = int(settings.get("grounding_per_day", 0))
+    if per_run <= 0 or per_day <= 0:
+        return 0
+    day = datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%d")
+    row = db.execute("SELECT v FROM meta WHERE k='grounding_day'").fetchone()
+    used = 0
+    if row and str(row[0]).startswith(day + ":"):
+        used = int(str(row[0]).split(":", 1)[1] or 0)
+    return max(0, min(per_run, per_day - used))
+
+
+def use_grounding(db, count, now):
+    day = datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%d")
+    row = db.execute("SELECT v FROM meta WHERE k='grounding_day'").fetchone()
+    used = int(str(row[0]).split(":", 1)[1] or 0) if row and str(row[0]).startswith(day + ":") else 0
+    db.execute("INSERT OR REPLACE INTO meta(k, v) VALUES('grounding_day', ?)", (f"{day}:{used + int(count)}",))
+    db.commit()
+
+
 def run_external_research(requests, cfg):
     """Runs the TypeScript market research (web/scripts/market-cli.ts) for many models at once.
 
@@ -2340,7 +2363,7 @@ def run_external_research(requests, cfg):
     budget_ms = int(settings.get("budget_ms", 35000))
     timeout = min(int(settings.get("timeout_seconds", 1200)), 120 + (len(requests) * budget_ms) // (1000 * concurrency) + 60)
     env = {**os.environ, "MARKET_CLI_CONCURRENCY": str(concurrency), "MARKET_CLI_BUDGET_MS": str(budget_ms),
-           "MARKET_CLI_GROUNDING": "1" if settings.get("grounding") else "0"}
+           "MARKET_CLI_GROUNDING": "1" if settings.get("grounding") is True else "0"}
     try:
         completed = subprocess.run(
             [node, "--no-warnings", "--import", TS_REGISTER, MARKET_CLI],
@@ -2429,14 +2452,23 @@ def prepare_external_valuations(db, pending, cfg, now, metrics, previous_deals, 
         due.append((0 if entry["hot"] else 1 if entry["promising"] else 2, -len(entry["members"]), latest["checked_at"] if latest else 0, key, entry))
     due.sort(key=lambda row: row[:3])
     requests = []
+    grounding_left = grounding_allowance(db, settings, now)
     for _hot, _count, _checked, key, entry in due[:per_run]:
         titles = sorted((str(item.get("title") or "") for item in entry["members"]), key=lambda title: (len(title) < 12, len(title)))
         group = entry["group"]
-        requests.append({
+        request = {
             "key": key, "title": titles[0],
             "hint": group.replace("-", " ") if group and group not in ("unknown", "all", "other") else None,
             "referencePrice": min(float(item["price"]) for item in entry["members"]),
-        })
+        }
+        # Google Search (Gemini) goes to the front of the queue: deals, cheap listings, then the largest groups.
+        if grounding_left > 0 and os.environ.get("GEMINI_API_KEY"):
+            request["grounding"] = True
+            grounding_left -= 1
+            metrics["externalGrounded"] = metrics.get("externalGrounded", 0) + 1
+        requests.append(request)
+    if metrics.get("externalGrounded"):
+        use_grounding(db, metrics["externalGrounded"], now)
     metrics["externalQueued"] += max(0, len(due) - len(requests))
     if requests:
         log(f"внешняя оценка рынка: {len(requests)} моделей (в очереди ещё {max(0, len(due) - len(requests))})")

@@ -55,6 +55,8 @@ jobs:
       - name: Scan Marktplaats and update the JSON feed (external web market research)
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          # Optional: Tavily web search (free 1,000/month) also works from GitHub's servers.
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           # Subscription: FEED_KEY seals the published feed; PAYWALL_ENABLED=1 also alerts paying subscribers.
