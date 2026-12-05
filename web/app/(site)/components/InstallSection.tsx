@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Dictionary } from "@/lib/site/i18n";
 import { siteConfig } from "@/site-config";
 import { Icon, type IconName } from "./Icon";
@@ -19,6 +19,27 @@ function detectPlatform(): PlatformKey | null {
   return null;
 }
 
+type BrowserKey = "safari" | "chrome" | "edge" | "firefox" | "other";
+const BROWSER_NAME: Partial<Record<BrowserKey, string>> = { safari: "Safari", chrome: "Chrome", edge: "Edge", firefox: "Firefox" };
+
+function detectBrowser(): BrowserKey {
+  const agent = navigator.userAgent;
+  if (/Edg\//.test(agent)) return "edge";
+  if (/Firefox|FxiOS/.test(agent)) return "firefox";
+  if (/Chrome|Chromium|CriOS/.test(agent)) return "chrome";
+  if (/Safari/.test(agent)) return "safari";
+  return "other";
+}
+
+/** Which install steps fit this device and browser. */
+function guideFor(platform: PlatformKey | null, browser: BrowserKey): "safariMac" | "ios" | "chrome" | "edge" | "android" | "firefox" {
+  if (platform === "iphone") return "ios";
+  if (platform === "android") return "android";
+  if (browser === "firefox") return "firefox";
+  if (browser === "safari") return "safariMac";
+  return browser === "edge" ? "edge" : "chrome";
+}
+
 const noSubscribe = () => () => {};
 function subscribeDisplayMode(onChange: () => void) {
   const query = window.matchMedia("(display-mode: standalone)");
@@ -33,6 +54,9 @@ export function InstallSection({ t }: { t: Dictionary }) {
   // Known only in the browser: the server renders the neutral version.
   const platform = useSyncExternalStore(noSubscribe, detectPlatform, () => null);
   const standalone = useSyncExternalStore(subscribeDisplayMode, isStandalone, () => false);
+  const browser = useSyncExternalStore(noSubscribe, detectBrowser, () => "other" as BrowserKey);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const guideRef = useRef<HTMLDivElement>(null);
   const [installEvent, setInstallEvent] = useState<InstallEvent | null>(null);
   const [justInstalled, setInstalled] = useState(false);
   const installed = standalone || justInstalled;
@@ -45,8 +69,14 @@ export function InstallSection({ t }: { t: Dictionary }) {
     return () => { window.removeEventListener("beforeinstallprompt", onPrompt); window.removeEventListener("appinstalled", onInstalled); };
   }, []);
 
+  // Chrome and Edge allow a one-click install (once the site has been used a little); Safari and Firefox
+  // never do, so the button then shows the steps for this exact browser.
   const install = async () => {
-    if (!installEvent) return;
+    if (!installEvent) {
+      setGuideOpen(true);
+      window.setTimeout(() => guideRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }), 50);
+      return;
+    }
     await installEvent.prompt();
     if ((await installEvent.userChoice.catch(() => null))?.outcome === "accepted") setInstalled(true);
   };
@@ -56,14 +86,21 @@ export function InstallSection({ t }: { t: Dictionary }) {
     <section className="sec">
       <div className="wrap">
         <div className="install-cta rv">
-          {installed ? <p className="install-done"><Icon name="check" size={18} strokeWidth={2.2} />{d.installed}</p>
-            : installEvent ? (
-              <>
-                <button type="button" className="btn btn-primary" onClick={() => void install()}>{d.installNow}<Icon name="arrow" size={16} className="arrow" /></button>
-                <span className="muted small">{d.installHint}</span>
-              </>
-            ) : <a className="btn btn-primary" href={siteConfig.appPath}>{d.openApp}<Icon name="arrow" size={16} className="arrow" /></a>}
+          {installed ? <p className="install-done"><Icon name="check" size={18} strokeWidth={2.2} />{d.installed}</p> : (
+            <>
+              <button type="button" className="btn btn-primary" onClick={() => void install()} aria-expanded={installEvent ? undefined : guideOpen}>{d.installNow}<Icon name="arrow" size={16} className="arrow" /></button>
+              <a className="btn btn-ghost" href={siteConfig.appPath}>{d.openApp}</a>
+              {installEvent ? <span className="muted small">{d.installHint}</span> : null}
+            </>
+          )}
         </div>
+        {guideOpen && !installEvent && !installed ? (
+          <div className="box install-guide" ref={guideRef} role="region" aria-label={d.guideTitle.replace("{browser}", BROWSER_NAME[browser] || d.yourBrowser)}>
+            <h2 className="h3">{d.guideTitle.replace("{browser}", BROWSER_NAME[browser] || d.yourBrowser)}</h2>
+            <ol className="install-steps">{d.guides[guideFor(platform, browser)].map((step) => <li key={step}>{step}</li>)}</ol>
+            {guideFor(platform, browser) !== "firefox" ? <a className="btn btn-primary" href={siteConfig.appPath}>{d.openApp}<Icon name="arrow" size={16} className="arrow" /></a> : null}
+          </div>
+        ) : null}
         <div className="install-grid">
           {platforms.map((item) => (
             <article className={"box install-card rv" + (item.key === platform ? " on" : "")} key={item.key}>
