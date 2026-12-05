@@ -47,5 +47,5 @@ BotFather `/setmenubutton` → Production URL Vercel. Для платежей �
 - Цены новых товаров: [retail_prices.json](../../retail_prices.json)
 - Контакты и бренд сайта: [web/site-config.ts](../../web/site-config.ts)
 - Тексты сайта: [web/lib/site/dictionaries/](../../web/lib/site/dictionaries/)
-- Визуальная тема: [web/design/index.html](../../web/design/index.html), [web/app/(app)/globals.css](../../web/app/(app)/globals.css)
+- Визуальная тема: [web/app/(app)/globals.css](../../web/app/(app)/globals.css) (приложение), [web/app/(site)/site.css](../../web/app/(site)/site.css) (сайт)
 - Формула deal score: `deal_score` в `bot.py` и [web/lib/score.ts](../../web/lib/score.ts) (сверяются с [score_fixtures.json](../../score_fixtures.json))

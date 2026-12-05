@@ -1,5 +1,3 @@
-export const NL_CENTER = { lat: 52.13, lon: 5.29 };
-
 /** Great-circle distance in kilometres. */
 export function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
   const toRad = (value: number) => (value * Math.PI) / 180;

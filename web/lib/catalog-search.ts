@@ -13,7 +13,6 @@ const SYNONYMS: Record<string, string> = {
   koptelefoon: "headphones", hoofdtelefoon: "headphones", headphone: "headphones", headset: "headphones",
   horloge: "watch", horloges: "watch", uhr: "watch", watches: "watch",
   drones: "drone", quadcopter: "drone",
-  televisie: "tv", television: "tv", televisions: "tv",
   objectief: "lens", lenses: "lens", objektiv: "lens",
   speaker: "speaker", speakers: "speaker", luidspreker: "speaker", boombox: "speaker",
   tas: "bag", tassen: "bag", handtas: "bag", bags: "bag", rugzak: "backpack", backpacks: "backpack",

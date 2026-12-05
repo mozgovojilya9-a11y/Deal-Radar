@@ -63,8 +63,7 @@ class ScannerTests(unittest.TestCase):
     def run_scan(self, listings, dry=False):
         db = bot.open_db()
         try:
-            with mock.patch.object(bot, "fetch_query", return_value=listings), \
-                 mock.patch.object(bot, "get_web_market_reference", return_value={"sources": [], "rationale": ""}):
+            with mock.patch.object(bot, "fetch_query", return_value=listings):
                 return bot.run_once(CFG, db, dry)
         finally:
             db.close()
@@ -226,23 +225,6 @@ class ScannerTests(unittest.TestCase):
         self.assertNotEqual(bot.group_of(ps5, "PlayStation 5 Slim Console"), "unknown")
         self.assertTrue(ps5["strict_group"])
 
-    def test_market_stats_returns_median_and_lower_quartile(self):
-        db = bot.open_db()
-        try:
-            now = int(datetime.now(timezone.utc).timestamp())
-            for index, price in enumerate((100, 200, 300, 400, 500, 600, 700, 800)):
-                db.execute(
-                    "INSERT INTO listings(id,qkey,grp,title,price,first_seen,last_seen) VALUES(?,?,?,?,?,?,?)",
-                    (f"sample-{index}", "sample-q", "exact-model", "Exact model", price, now, now),
-                )
-            db.commit()
-            count, median_price, lower_quartile = bot.market_stats(db, "sample-q", "exact-model", "target", 0)
-            self.assertEqual(count, 8)
-            self.assertEqual(median_price, 450)
-            self.assertEqual(lower_quartile, 275)
-        finally:
-            db.close()
-
     def test_ps5_search_accepts_console_models_but_rejects_games(self):
         with open(os.path.join(ROOT, "config.json"), encoding="utf-8") as handle:
             config = json.load(handle)
@@ -324,16 +306,6 @@ class ScannerTests(unittest.TestCase):
         self.assertFalse(result["profitable"])
         self.assertLess(result["estimated_profit"], 50)
 
-    def test_television_groups_include_brand_size_panel_resolution_and_year(self):
-        q = {"group_type": "television"}
-        samsung = bot.group_of(q, "Samsung UE43CU8000 43 inch 4K LED")
-        sony = bot.group_of(q, "Sony KD55X85L 55 inch 4K TV")
-        samsung_qled = bot.group_of(q, "Samsung QE43Q80D 43 inch 4K QLED")
-        self.assertEqual(samsung, "samsung-43-led-lcd-4k-2023")
-        self.assertEqual(sony, "sony-55-panel-unknown-4k-2023")
-        self.assertNotEqual(samsung, samsung_qled)
-        self.assertEqual(bot.group_of(q, "Smart TV 43 inch"), "unknown")
-
     def test_model_required_categories_do_not_group_unknown_models_together(self):
         q = {"group_type": "model_required", "group_regex": r"\b(?:mini\s*3|mavic\s*3)\b"}
         self.assertEqual(bot.group_of(q, "DJI Mini 3 Pro drone"), "mini3")
@@ -401,25 +373,6 @@ class ScannerTests(unittest.TestCase):
         self.assertEqual(bot.group_of(q,"iPhone 12 64GB"),"64gb")
         self.assertEqual(bot.group_of(q,"iPhone 12 Pro 128GB"),"128gb-pro")
         self.assertEqual(bot.group_of(q,"iPhone 12 without storage"),"unknown")
-
-    def test_current_tv_generations_and_old_tv_rejection(self):
-        q={"group_type":"television","min_model_year":2023}
-        base={"id":"tv","price":500,"ptype":"FIXED","dist_km":1,"external_link":False}
-        old=dict(base,title="Samsung QE55Q80B",text="Samsung QE55Q80B")
-        self.assertEqual(bot.primary_rejection(q,old,{"distance_km":50}),"old_model")
-        self.assertEqual(bot.television_model_year("LG OLED55C2"),2022)
-        self.assertEqual(bot.television_model_year("LG OLED55C6"),2026)
-        self.assertEqual(bot.television_model_year("65QNED82B6B"),2026)
-        self.assertEqual(bot.television_model_year("65U8N"),2024)
-        self.assertEqual(bot.television_model_year("65U8Q"),2025)
-        self.assertEqual(bot.television_model_year("55P6L"),2026)
-        self.assertEqual(bot.television_model_year("65PUS8001/12"),2026)
-        self.assertEqual(bot.television_model_year("K-55XR50"),2025)
-        self.assertEqual(bot.television_model_year("K-65XR90"),2024)
-        self.assertEqual(bot.television_model_year("K-65XR90M2"),2026)
-        self.assertEqual(bot.television_model_year("Samsung UA55U8000H"),2026)
-        self.assertEqual(bot.television_model_year("Samsung QE55Q80B bought in 2025"),2022)
-        self.assertIsNone(bot.television_model_year("Generic 55 inch 4K Smart TV"))
 
     def test_camera_categories_use_model_specific_filters(self):
         with open(os.path.join(ROOT,"config.json"),encoding="utf-8") as handle: config=json.load(handle)
@@ -623,8 +576,7 @@ class ScannerTests(unittest.TestCase):
             query["counterfeit_risk"] = "high"
         db = bot.open_db()
         try:
-            with mock.patch.object(bot, "fetch_query", return_value=[listing("maybe-fake", 180, now, title="PS5 console")]), \
-                 mock.patch.object(bot, "get_web_market_reference", return_value={"sources": [], "rationale": ""}):
+            with mock.patch.object(bot, "fetch_query", return_value=[listing("maybe-fake", 180, now, title="PS5 console")]):
                 self.assertTrue(bot.run_once(faked, db))
         finally:
             db.close()
@@ -643,100 +595,6 @@ class ScannerTests(unittest.TestCase):
         self.assertIsNone(result["market_value"])
         self.assertIsNone(result["estimated_profit"])
         self.assertEqual(result["price_reference_type"], "insufficient_data")
-
-    def test_bing_rss_parser_keeps_real_source_urls_and_snippets(self):
-        xml = """<?xml version="1.0" encoding="UTF-8"?>
-        <rss version="2.0"><channel>
-          <item><title>PS5 Console tweedehands</title>
-            <link>https://www.marktplaats.nl/v/games-en-spelcomputers/consoles/m123</link>
-            <description><![CDATA[PS5 console, gebruikt, vraagprijs € 350,00.]]></description>
-          </item>
-          <item><title>Bol PS5 nieuw</title>
-            <link>https://www.bol.com/nl/nl/p/ps5/9300000000000000/</link>
-            <description>PlayStation 5 nieuw € 499,00</description>
-          </item>
-          <item><title>Unsafe</title><link>javascript:alert(1)</link><description>bad</description></item>
-        </channel></rss>"""
-        results = bot.parse_bing_rss_results(xml)
-        self.assertEqual(len(results), 2)
-        self.assertEqual(results[0]["url"], "https://www.marktplaats.nl/v/games-en-spelcomputers/consoles/m123")
-        self.assertIn("€ 350,00", results[0]["snippet"])
-        self.assertEqual(results[0]["search_provider"], "bing_rss")
-
-    def test_bing_rss_parser_unwraps_bing_tracking_url(self):
-        xml = """<rss><channel><item><title>Example listing</title>
-        <link>https://www.bing.com/ck/a?url=https%3A%2F%2Fwww.ebay.nl%2Fitm%2F123</link>
-        <description>Used listing € 250</description></item></channel></rss>"""
-        results = bot.parse_bing_rss_results(xml)
-        self.assertEqual(len(results), 1)
-        self.assertEqual(results[0]["url"], "https://www.ebay.nl/itm/123")
-
-    def test_bing_search_provider_invalidates_old_duckduckgo_empty_cache(self):
-        q = CFG["queries"][0]
-        anchors = [str(q.get("query") or q.get("label") or "").strip()]
-        anchors.extend(str(value).strip() for value in (q.get("search_variants") or [])[:4] if str(value).strip())
-        anchors = list(dict.fromkeys(value for value in anchors if value))
-        target = " OR ".join('"' + value.replace('"', "")[:100] + '"' for value in anchors[:4])
-        used_query = "(" + target + ") (tweedehands OR gebruikt OR occasion OR used) Nederland EUR"
-        new_query = "(" + target + ") (nieuw OR nieuwprijs OR kopen OR new) Nederland EUR"
-        old_fingerprint_data = {
-            "provider": "duckduckgo-html-v1",
-            "query": q.get("query"), "label": q.get("label"),
-            "include_any": q.get("include_any", []),
-            "search_variants": q.get("search_variants", []),
-            "require_regex": q.get("require_regex"), "group_regex": q.get("group_regex"),
-            "exclude": q.get("exclude", []), "exclude_regex": q.get("exclude_regex", []),
-            "used_query": used_query, "new_query": new_query,
-        }
-        old_fingerprint = hashlib.sha256(
-            json.dumps(old_fingerprint_data, sort_keys=True, ensure_ascii=False).encode("utf-8")
-        ).hexdigest()
-        db = bot.open_db()
-        try:
-            db.execute(
-                "INSERT OR REPLACE INTO ai_market_references "
-                "(qkey,fingerprint,used_price_eur,new_price_eur,confidence,sample_count,rationale,sources_json,checked_at) "
-                "VALUES(?,?,?,?,?,?,?,?,?)",
-                (q["key"], old_fingerprint, None, None, 0.0, 0, "old DDG empty cache", "[]", int(time.time())),
-            )
-            db.commit()
-            with mock.patch.object(bot, "search_external_web", return_value=[]) as search:
-                bot.get_web_market_reference(
-                    db, q, [],
-                    {"web_market_search": {"cache_empty_hours": 2}},
-                )
-            self.assertEqual(search.call_count, 2)
-            cached = db.execute(
-                "SELECT fingerprint FROM ai_market_references WHERE qkey=?", (q["key"],)
-            ).fetchone()
-            self.assertNotEqual(cached[0], old_fingerprint)
-        finally:
-            db.close()
-
-    def test_bing_rss_parser_handles_cdata_and_escaped_content(self):
-        xml = """<rss><channel>
-          <item><title><![CDATA[Sony A7 IV Body]]></title>
-            <link><![CDATA[https://www.kieskeurig.nl/systeemcamera/product/sony-a7-iv]]></link>
-            <description><![CDATA[Camera nieuw € 2.099,00 &amp; direct leverbaar]]></description>
-          </item>
-        </channel></rss>"""
-        rows = bot.parse_bing_rss_results(xml)
-        self.assertEqual(len(rows), 1)
-        self.assertEqual(rows[0]["title"], "Sony A7 IV Body")
-        self.assertIn("€ 2.099,00", rows[0]["snippet"])
-        self.assertEqual(rows[0]["url"], "https://www.kieskeurig.nl/systeemcamera/product/sony-a7-iv")
-
-    def test_bing_html_parser_extracts_serp_links_and_snippets(self):
-        html = """<ol id="b_results">
-          <li class="b_algo"><h2><a href="https://www.coolblue.nl/product/sony-a7-iv">Sony A7 IV kopen</a></h2>
-          <div class="b_caption"><p>Nieuwprijs € 2.099</p></div></li>
-          <li class="b_algo"><h2><a href="javascript:alert(1)">Unsafe result</a></h2></li>
-        </ol>"""
-        rows = bot.parse_bing_html_results(html)
-        self.assertEqual(len(rows), 1)
-        self.assertEqual(rows[0]["url"], "https://www.coolblue.nl/product/sony-a7-iv")
-        self.assertIn("€ 2.099", rows[0]["snippet"])
-        self.assertEqual(rows[0]["search_provider"], "bing_html")
 
 if __name__ == "__main__":
     unittest.main()

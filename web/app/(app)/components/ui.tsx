@@ -1,5 +1,7 @@
 "use client";
 
+import { scoreTone } from "@/lib/score";
+
 export function euro(value: number | null | undefined, decimals = false): string {
   if (value === null || value === undefined || !Number.isFinite(Number(value))) return "—";
   const amount = Number(value);
@@ -64,7 +66,7 @@ export function Icon({ name, size = 20 }: { name: IconName; size?: number }) {
 /** Deal score 0–100 as a small ring; the colour follows the score band. */
 export function ScoreRing({ score, size = 38 }: { score: number; size?: number }) {
   const value = Math.max(0, Math.min(100, Math.round(score)));
-  const tone = value >= 75 ? "top" : value >= 55 ? "solid" : value >= 35 ? "fair" : "weak";
+  const tone = scoreTone(value);
   const radius = 15.5;
   const length = 2 * Math.PI * radius;
   return (

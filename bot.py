@@ -7,7 +7,6 @@ import math
 import os
 import hashlib
 import html as html_lib
-import xml.etree.ElementTree as ET
 import random
 import re
 import shutil
@@ -86,12 +85,6 @@ def open_db():
         CREATE TABLE IF NOT EXISTS ai_search_plans(
             qkey TEXT PRIMARY KEY, fingerprint TEXT NOT NULL,
             queries_json TEXT NOT NULL, checked_at INTEGER NOT NULL
-        );
-        CREATE TABLE IF NOT EXISTS ai_market_references(
-            qkey TEXT PRIMARY KEY, fingerprint TEXT NOT NULL,
-            used_price_eur REAL, new_price_eur REAL, confidence REAL NOT NULL,
-            sample_count INTEGER NOT NULL, rationale TEXT, sources_json TEXT NOT NULL,
-            checked_at INTEGER NOT NULL
         );
         CREATE TABLE IF NOT EXISTS evaluations(
             id TEXT PRIMARY KEY, qkey TEXT, status TEXT, reason TEXT,
@@ -219,22 +212,6 @@ def upsert_listing(db, listing_id, qkey, group, item, now):
              1 if item.get("reserved") else 0),
         )
 
-def market_stats(db, qkey, grp, exclude_id, since):
-    """Return exact-comparable count, median and lower quartile."""
-    sql = "SELECT price FROM listings WHERE qkey=? AND last_seen>=? AND id!=?"
-    args = [qkey, since, exclude_id]
-    if grp is not None:
-        sql += " AND grp=?"
-        args.append(grp)
-    prices = [r[0] for r in db.execute(sql, args)]
-    if not prices:
-        return 0, None, None
-    median_price = statistics.median(prices)
-    lower_quartile = (
-        statistics.quantiles(prices, n=4, method="inclusive")[0]
-        if len(prices) >= 4 else min(prices)
-    )
-    return len(prices), median_price, lower_quartile
 
 def market_price_samples(db, qkey, grp, exclude_id, since):
     """Fixed asking prices of comparable listings; "bieden vanaf" minimum bids are not prices."""
@@ -245,34 +222,6 @@ def market_price_samples(db, qkey, grp, exclude_id, since):
         sql += " AND grp=?"
         args.append(grp)
     return [float(row[0]) for row in db.execute(sql, args)]
-
-
-def market_comparables(db, qkey, grp, exclude_id, since, center=None, limit=8):
-    """Real comparable listings (with URLs) behind a Marktplaats estimate, closest to the estimate first."""
-    sql = ("SELECT id, title, price, url, city, item_condition, last_seen FROM listings "
-           "WHERE qkey=? AND last_seen>=? AND id!=? AND url IS NOT NULL AND url LIKE 'https://%' "
-           "AND (price_type IS NULL OR price_type='FIXED')")
-    args = [qkey, since, exclude_id]
-    if grp is not None:
-        sql += " AND grp=?"
-        args.append(grp)
-    rows = list(db.execute(sql, args))
-    if center:
-        rows.sort(key=lambda row: abs(float(row[2]) - float(center)))
-    chosen = sorted(rows[:limit], key=lambda row: float(row[2]))
-    return [{
-        "title": str(row[1] or "")[:180], "url": row[3], "price": round(float(row[2]), 2), "price_eur": round(float(row[2]), 2),
-        "domain": "marktplaats.nl", "condition": "used", "item_condition": row[5] or None, "city": row[4] or None,
-        "seen_at": datetime.fromtimestamp(int(row[6]), timezone.utc).isoformat(), "source": "deal_radar_comparable",
-    } for row in chosen]
-
-
-def price_spread(prices):
-    """Interquartile range relative to the median; high values mean an unreliable estimate."""
-    if len(prices) < 4:
-        return None
-    q1, median_value, q3 = statistics.quantiles(prices, n=4, method="inclusive")
-    return round((q3 - q1) / median_value, 3) if median_value else None
 
 
 class RateLimiter:
@@ -592,81 +541,6 @@ def age_hours(s):
         return None
     return (datetime.now(timezone.utc) - dt).total_seconds() / 3600
 
-def television_model_year(text):
-    """Infer 2023-2026 model generation from known regional model-number schemes."""
-    raw = str(text or "").upper()
-
-    # LG OLED: OLED55C3/C4/C5/C6 = 2023/24/25/26.
-    match = re.search(r"\bOLED\s*\d{2,3}[A-Z]([1-6])\b", raw)
-    if match:
-        return 2020 + int(match.group(1))
-
-    # LG UHD / QNED / NanoCell generation letters.
-    lg_uhd = re.search(r"\b\d{2,3}U([BATR])\d{3,5}\b", raw)
-    if lg_uhd:
-        return {"R": 2023, "T": 2024, "A": 2025, "B": 2026}[lg_uhd.group(1)]
-    lg_qned = re.search(r"\b\d{2,3}(?:QNED|NANO)\d{2,3}([BATR])\d{1,2}[A-Z]{0,2}\b", raw)
-    if lg_qned:
-        return {"R": 2023, "T": 2024, "A": 2025, "B": 2026}[lg_qned.group(1)]
-
-    # Samsung QLED/OLED/Micro RGB: C/D/F/H = 2023/24/25/26.
-    samsung = re.search(r"\b(?:QE|QN|QA|UA|UE|LS|MRE)?\d{2,3}(?:Q|QN|S|LS|M|R)?\d{1,3}([ABCDFH])(?:[A-Z0-9]{0,5})\b", raw)
-    if samsung:
-        return {"A": 2021, "B": 2022, "C": 2023, "D": 2024, "F": 2025, "H": 2026}[samsung.group(1)]
-    samsung_uhd = re.search(r"\b(?:UA|UE)?\d{2,3}U(?:7000|8000|8500|9000)([FH])\b", raw)
-    if samsung_uhd:
-        return {"F": 2025, "H": 2026}[samsung_uhd.group(1)]
-    samsung_led = re.search(r"\b(?:UE|QE)?\d{2,3}(CU|DU|BU|AU|TU)\d{4,5}\b|\b(CU|DU|BU|AU|TU)\d{4,5}\b", raw)
-    if samsung_led:
-        code = samsung_led.group(1) or samsung_led.group(2)
-        return {"TU": 2020, "AU": 2021, "BU": 2022, "CU": 2023, "DU": 2024}[code]
-
-    # Sony: 2023 L-series; new K- model format starts 2024.
-    sony_2026 = re.search(r"\bK-\d{2,3}(?:XR\d{2}|S\d{2})M2\b", raw)
-    if sony_2026:
-        return 2026
-    sony_2026_bravia5 = re.search(r"\bK-\d{2,3}XR53\b", raw)
-    if sony_2026_bravia5:
-        return 2026
-    sony_2025 = re.search(r"\bK-\d{2,3}XR50\b", raw)
-    if sony_2025:
-        return 2025
-    sony_2024 = re.search(r"\bK-\d{2,3}(?:XR(?:90|80|70)|S(?:25|20))\b", raw)
-    if sony_2024:
-        return 2024
-    sony_2023 = re.search(r"\b(?:KD|XRJ|XR|KJ|KE)\s*[- ]?\d{2,3}[A-Z0-9]{1,5}L\b", raw)
-    if sony_2023:
-        return 2023
-
-    # Philips: model-year digit is 8/9/0/1 for 2023/24/25/26.
-    philips_oled = re.search(r"\b(?:\d{2,3})?OLED\d{2}([8901])\b", raw)
-    philips_led = re.search(r"\b(?:\d{2,3})?PUS\d{3}([8901])(?:/\d{2})?\b|\b(?:\d{2,3})?PQS\d{3}([8901])(?:/\d{2})?\b", raw)
-    digit = (philips_oled.group(1) if philips_oled else None) or ((philips_led.group(1) or philips_led.group(2)) if philips_led else None)
-    if digit:
-        return {"8": 2023, "9": 2024, "0": 2025, "1": 2026}[digit]
-
-    # Hisense Europe: K/KQ=2023, N/NQ=2024, Q=2025, S=2026.
-    hisense = re.search(r"\b\d{2,3}[A-Z]\d{1,2}(NQ|KQ|K|N|Q|S)\b", raw)
-    if hisense:
-        return {"KQ": 2023, "K": 2023, "NQ": 2024, "N": 2024, "Q": 2025, "S": 2026}[hisense.group(1)]
-
-    # TCL: K=2025 and L=2026 in current P/C lines.
-    tcl = re.search(r"\b\d{2,3}[PC]\d{1,2}([KL])\b", raw)
-    if tcl:
-        return {"K": 2025, "L": 2026}[tcl.group(1)]
-    if re.search(r"\bC(?:805|845)\b", raw):
-        return 2023
-    if re.search(r"\bC855\b", raw):
-        return 2024
-
-    # A year written explicitly as the model year is a fallback, not purchase date.
-    explicit = re.search(
-        r"\b(?:model(?:jaar)?|model year|bouwjaar)\s*[:-]?\s*(202[3-6])\b|\b(202[3-6])\s+(?:model|modeljaar)\b",
-        raw, re.I,
-    )
-    if explicit:
-        return int(explicit.group(1) or explicit.group(2))
-    return None
 
 def model_group_for(q, title, text):
     """Model group from the title first: descriptions often mention other models ("geen Switch 2")."""
@@ -703,48 +577,6 @@ def group_of(q, text):
     lowered = str(text).lower()
     if q.get("key") == "rayban":
         return "wayfarer-gen-2" if title_matches_query(q, text) else "unknown"
-    if group_type == "television":
-        brands = ("samsung", "lg", "sony", "philips", "panasonic", "hisense", "tcl",
-                  "metz", "grundig", "sharp", "toshiba", "loewe")
-        brand = next((item for item in brands if re.search(r"(?<!\w)" + re.escape(item) + r"(?!\w)", lowered)), None)
-        size_match = re.search(
-            r"\b(32|40|42|43|48|49|50|55|58|60|65|70|75|77|80|83|85|86|98)\s*(?:inch(?:es)?|[\"”])",
-            lowered,
-        )
-        if not size_match:
-            size_match = re.search(
-                r"\b(?:ue|qe|qn|kd|oled|pus|qned|tu|du|uq|un)(32|40|42|43|48|49|50|55|58|60|65|70|75|77|80|83|85|86|98)(?=[a-z0-9]|\b)",
-                lowered,
-            )
-        size = size_match.group(1) if size_match else None
-        if "neo qled" in lowered:
-            panel = "neo-qled"
-        elif "mini led" in lowered or "mini-led" in lowered:
-            panel = "mini-led"
-        elif "qned" in lowered:
-            panel = "qned"
-        elif "qled" in lowered:
-            panel = "qled"
-        elif "oled" in lowered:
-            panel = "oled"
-        elif re.search(r"\b(led|lcd)\b", lowered):
-            panel = "led-lcd"
-        else:
-            panel = None
-        if re.search(r"\b8k\b", lowered):
-            resolution = "8k"
-        elif re.search(r"\b(4k|uhd|ultra hd)\b", lowered):
-            resolution = "4k"
-        elif re.search(r"\b(full hd|fhd|1080p?)\b", lowered):
-            resolution = "fhd"
-        elif re.search(r"\b(hd ready|720p?)\b", lowered):
-            resolution = "hd"
-        else:
-            resolution = None
-        year = television_model_year(text)
-        if not brand or not size or year is None:
-            return "unknown"
-        return "-".join((brand, size, panel or "panel-unknown", resolution or "resolution-unknown", str(year)))
     rx = q.get("group_regex")
     if not rx:
         return "all"
@@ -836,10 +668,6 @@ def primary_rejection(q, it, cfg):
         return "distance"
     if it.get("external_link") or has_external_website_link(it.get("description") or ""):
         return "external_link"
-    if q.get("group_type") == "television":
-        year = television_model_year(it.get("text") or it.get("title") or "")
-        if year is None or year < int(q.get("min_model_year", 2023)):
-            return "old_model"
     searchable_text = it.get("text") or it.get("title") or ""
     title_field = str(it.get("title") or "")
     if not title_matches_query(q, searchable_text if q.get("match_description") else title_field):
@@ -855,7 +683,7 @@ def primary_rejection(q, it, cfg):
 MULTI_ITEM_RE = re.compile(r"^\s*(?:[2-9]|1\d)\s*x\s|(?:^|\s)(?:[2-9]|1\d)\s*(?:stuks|st\.)(?:\s|$)|\bpartij\b|\blot\s+(?:van\s+)?\d|\bbulk\b", re.I)
 
 
-ELECTRONICS_PREFIXES = ("iphone", "ps", "airpods", "headphones", "camera", "action-camera", "drones", "televisions",
+ELECTRONICS_PREFIXES = ("iphone", "ps", "airpods", "headphones", "camera", "action-camera", "drones",
                         "rayban", "microphone", "samsung", "macbook", "ipad", "switch", "xbox", "steam", "watch-apple",
                         "pixel", "garmin", "lens", "gopro", "dji", "sonos", "kindle", "galaxy", "apple-watch", "dyson", "ssd", "speaker")
 ACCESSORY_TERMS = re.compile(
@@ -1049,7 +877,6 @@ def request_ai_listing_review(q, items):
     }
 
 
-
 def clean_ai_search_variants(q, values, limit=2):
     """Accept only short, product-anchored search phrases from Gemini."""
     if not isinstance(values, list):
@@ -1199,442 +1026,8 @@ def get_ai_search_variants(db, q):
     return variants
 
 
-
-def _web_decode(value):
-    return html_lib.unescape(value or "")
-
-def _web_strip_html(value):
-    value = re.sub(r"<script\b[^>]*>[\s\S]*?</script>", " ", value or "", flags=re.I)
-    value = re.sub(r"<style\b[^>]*>[\s\S]*?</style>", " ", value, flags=re.I)
-    return re.sub(r"\s+", " ", _web_decode(re.sub(r"<[^>]+>", " ", value))).strip()
-
-def _web_attr(tag, name):
-    match = re.search(r"(?<![\w:-])" + re.escape(name) + r"\s*=\s*([\"'])(.*?)\1", tag, re.I | re.S)
-    return _web_decode(match.group(2)) if match else ""
-
-def _safe_web_url(value):
-    try:
-        parsed = urllib.parse.urlparse(value)
-        host = (parsed.hostname or "").lower()
-        return parsed.scheme == "https" and "." in host and host != "localhost" and not host.endswith((".local", ".internal")) and not re.fullmatch(r"\d{1,3}(?:\.\d{1,3}){3}", host)
-    except Exception:
-        return False
-
-def _unwrap_duckduckgo_url(value):
-    try:
-        params = urllib.parse.parse_qs(urllib.parse.urlparse(value).query)
-        return params["uddg"][0] if params.get("uddg") else value
-    except Exception:
-        return value
-
-def parse_web_search_results(document):
-    anchors = list(re.finditer(r"<a\b[^>]*class=[\"'][^\"']*result__a[^\"']*[\"'][^>]*>[\s\S]*?</a>", document or "", re.I))
-    snippets = list(re.finditer(r"<(?:a|div)\b[^>]*class=[\"'][^\"']*result__snippet[^\"']*[\"'][^>]*>([\s\S]*?)</(?:a|div)>", document or "", re.I))
-    results, seen = [], set()
-    for index, match in enumerate(anchors[:10]):
-        tag_match = re.match(r"<a\b[^>]*>", match.group(0), re.I)
-        tag = tag_match.group(0) if tag_match else ""
-        url = _unwrap_duckduckgo_url(_web_attr(tag, "href"))
-        title = _web_strip_html(re.sub(r"^<a\b[^>]*>|</a>$", "", match.group(0), flags=re.I))
-        snippet = _web_strip_html(snippets[index].group(1)) if index < len(snippets) else ""
-        if title and _safe_web_url(url) and url not in seen:
-            seen.add(url)
-            results.append({"title": title[:220], "url": url, "snippet": snippet[:900]})
-    return results
-
-def _rss_field(fragment, tag):
-    match = re.search(
-        r"<" + re.escape(tag) + r"\b[^>]*>([\s\S]*?)</" + re.escape(tag) + r"\s*>",
-        fragment or "", re.I,
-    )
-    if not match:
-        return ""
-    value = match.group(1).strip()
-    value = re.sub(r"^<!\[CDATA\[", "", value, flags=re.I)
-    value = re.sub(r"\]\]>$", "", value)
-    value = value.replace("<![CDATA[", "").replace("]]>", "")
-    return html_lib.unescape(value).strip()
-
-def parse_bing_rss_results(document):
-    """Tolerantly parse RSS <item> blocks, including CDATA and entity-escaped fields."""
-    results, seen = [], set()
-    for match in re.finditer(r"<item\b[^>]*>([\s\S]*?)</item\s*>", document or "", re.I):
-        fragment = match.group(1)
-        title = _web_strip_html(_rss_field(fragment, "title"))
-        raw_url = _rss_field(fragment, "link")
-        snippet = _web_strip_html(_rss_field(fragment, "description"))
-        url = raw_url
-        try:
-            parsed = urllib.parse.urlparse(raw_url)
-            params = urllib.parse.parse_qs(parsed.query)
-            if parsed.hostname and parsed.hostname.lower().endswith("bing.com"):
-                for key in ("url", "uddg"):
-                    if params.get(key):
-                        url = params[key][0]
-                        break
-                if params.get("u") and not url:
-                    url = params["u"][0]
-        except Exception:
-            pass
-        if title and url and _safe_web_url(url) and url not in seen:
-            seen.add(url)
-            results.append({
-                "title": title[:220], "url": url, "snippet": snippet[:900],
-                "search_provider": "bing_rss",
-            })
-        if len(results) >= 10:
-            break
-    return results
-
-def parse_bing_html_results(document):
-    """Fallback parser for Bing's HTML SERP when the RSS endpoint returns an interstitial."""
-    results, seen = [], set()
-    blocks = re.finditer(
-        r"<li\b[^>]*class=[\"'][^\"']*\bb_algo\b[^\"']*[\"'][^>]*>([\s\S]*?)</li\s*>",
-        document or "", re.I,
-    )
-    for match in blocks:
-        block = match.group(1)
-        heading = re.search(r"<h2\b[^>]*>([\s\S]*?)</h2\s*>", block, re.I)
-        if not heading:
-            continue
-        anchor = re.search(r"<a\b[^>]*>", heading.group(1), re.I)
-        if not anchor:
-            continue
-        href = _web_attr(anchor.group(0), "href")
-        title = _web_strip_html(heading.group(1))
-        caption = re.search(r"<div\b[^>]*class=[\"'][^\"']*\bb_caption\b[^\"']*[\"'][^>]*>([\s\S]*?)</div\s*>", block, re.I)
-        snippet = _web_strip_html(caption.group(1)) if caption else ""
-        if title and _safe_web_url(href) and href not in seen:
-            seen.add(href)
-            results.append({
-                "title": title[:220], "url": href, "snippet": snippet[:900],
-                "search_provider": "bing_html",
-            })
-        if len(results) >= 10:
-            break
-    return results
-
-def _search_bing_rss(query):
-    """Use Bing's public no-key RSS endpoint, then parse its HTML SERP if needed."""
-    address = "https://www.bing.com/search?" + urllib.parse.urlencode({
-        "q": query,
-        "format": "rss",
-    })
-    request = urllib.request.Request(address, headers={
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-        "Accept": "application/rss+xml, application/xml, text/xml, */*",
-    })
-    with urllib.request.urlopen(request, timeout=8) as response:
-        if getattr(response, "status", 200) != 200:
-            raise RuntimeError("Bing HTTP " + str(response.status))
-        final_url = response.geturl() if hasattr(response, "geturl") else address
-        content_type = response.headers.get("Content-Type", "") if hasattr(response, "headers") else ""
-        payload = response.read(1200000).decode("utf-8", errors="replace")
-    results = parse_bing_rss_results(payload)
-    if results:
-        return results
-    html_results = parse_bing_html_results(payload)
-    if html_results:
-        return html_results
-    preview = re.sub(r"\s+", " ", payload[:260]).strip()
-    raise RuntimeError(
-        "Bing returned no results (content-type=" + str(content_type)[:80]
-        + ", final-host=" + str(urllib.parse.urlparse(final_url).hostname or "")[:80]
-        + ", body=" + preview[:140] + ")"
-    )
-
-def _search_duckduckgo_html(query):
-    address = "https://html.duckduckgo.com/html/?kl=nl-nl&q=" + urllib.parse.quote_plus(query)
-    request = urllib.request.Request(address, headers={
-        **HEADERS,
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
-        "Accept": "text/html,application/xhtml+xml",
-        "Accept-Language": "nl-NL,nl;q=0.9,en;q=0.7",
-    })
-    with urllib.request.urlopen(request, timeout=5) as response:
-        if getattr(response, "status", 200) not in (200, 202):
-            raise RuntimeError("DuckDuckGo HTTP " + str(response.status))
-        payload = response.read().decode("utf-8", errors="replace")
-    results = parse_web_search_results(payload)
-    if not results:
-        raise RuntimeError("DuckDuckGo returned no parseable results")
-    return results
-
-def search_external_web(query):
-    """Search Dutch websites using free Bing RSS first, DuckDuckGo as fallback."""
-    errors = []
-    for provider in (_search_bing_rss, _search_duckduckgo_html):
-        try:
-            results = provider(query)
-            if results:
-                return results
-        except Exception as exc:
-            errors.append(type(exc).__name__ + ": " + str(exc)[:140])
-    raise RuntimeError("Поисковые источники недоступны: " + "; ".join(errors))
-
-
-def _parse_euro_amount(raw):
-    value = re.sub(r"[^\d.,]", "", str(raw or "")).replace(" ", "")
-    if not value:
-        return None
-    if "," in value and "." in value:
-        value = value.replace(".", "").replace(",", ".")
-    elif "," in value:
-        value = value.replace(",", ".")
-    elif re.fullmatch(r"\d{1,3}(?:\.\d{3})+", value):
-        value = value.replace(".", "")
-    try:
-        amount = float(value)
-        return round(amount, 2) if 10 <= amount <= 50000 else None
-    except (TypeError, ValueError):
-        return None
-
-def _visible_euro_prices(text):
-    found = []
-    for pattern in (
-        r"€\s*([0-9][0-9.\s]*(?:,[0-9]{1,2})?)",
-        r"\bEUR\s*([0-9][0-9.\s]*(?:,[0-9]{1,2})?)",
-        r"([0-9][0-9.\s]*(?:,[0-9]{1,2})?)\s*EUR\b",
-    ):
-        for match in re.finditer(pattern, text or "", re.I):
-            amount = _parse_euro_amount(match.group(1))
-            if amount is not None and amount not in found:
-                found.append(amount)
-    return found
-
-def _structured_euro_prices(document):
-    found = []
-    metas = re.findall(r"<meta\b[^>]*>", document or "", re.I)
-    currency = ""
-    for tag in metas:
-        key = (_web_attr(tag, "property") or _web_attr(tag, "name") or "").lower()
-        if key in ("product:price:currency", "pricecurrency", "og:price:currency"):
-            currency = _web_attr(tag, "content").upper()
-    for tag in metas:
-        key = (_web_attr(tag, "property") or _web_attr(tag, "name") or "").lower()
-        if "price" not in key:
-            continue
-        tag_currency = (_web_attr(tag, "currency") or currency).upper()
-        if tag_currency and tag_currency != "EUR":
-            continue
-        amount = _parse_euro_amount(_web_attr(tag, "content"))
-        if amount is not None and amount not in found:
-            found.append(amount)
-    scripts = re.findall(r"<script\b[^>]*type=[\"']application/ld\+json[\"'][^>]*>([\s\S]*?)</script>", document or "", re.I)
-    def visit(value, depth=0):
-        if depth > 9:
-            return
-        if isinstance(value, list):
-            for child in value:
-                visit(child, depth + 1)
-        elif isinstance(value, dict):
-            offers = value.get("offers")
-            if offers is not None:
-                for offer in (offers if isinstance(offers, list) else [offers]):
-                    if not isinstance(offer, dict):
-                        continue
-                    offer_currency = str(offer.get("priceCurrency") or offer.get("price_currency") or "").upper()
-                    if offer_currency and offer_currency != "EUR":
-                        continue
-                    amount = _parse_euro_amount(offer.get("price") or offer.get("lowPrice"))
-                    if amount is not None and amount not in found:
-                        found.append(amount)
-            for child in value.values():
-                if isinstance(child, (dict, list)):
-                    visit(child, depth + 1)
-    for script in scripts:
-        try:
-            visit(json.loads(script))
-        except (json.JSONDecodeError, TypeError, ValueError):
-            continue
-    return found
-
-_WEB_USED_HOSTS = ("marktplaats.nl", "ebay.nl", "ebay.de", "2dehands.be", "kleinanzeigen.de")
-_WEB_NEW_HOSTS = ("coolblue.nl", "bol.com", "mediamarkt.nl", "amazon.nl", "alternate.nl", "cameranu.nl", "kamera-express.nl", "expert.nl", "kieskeurig.nl")
-_WEB_REFURBISHED_HOSTS = ("backmarket.nl", "refurbed.nl", "rebuy.nl")
-_WEB_USED_WORDS = re.compile(r"\b(tweedehands|gebruikt|used|pre-owned|occasion|vraag\s*&\s*aanbod)\b", re.I)
-_WEB_NEW_WORDS = re.compile(r"\b(nieuw|new|sealed|geseald|ongeopend|nieuwprijs)\b", re.I)
-_WEB_REFURBISHED_WORDS = re.compile(r"\b(refurbished|reconditioned|renewed|gereviseerd|refurb)\b", re.I)
-_WEB_BAD_WORDS = re.compile(r"\b(case only|hoesje|oplaadcase alleen|charging case only|onderdelen|onderdeel|losse lens|lens only|battery only|accu only|charger only|lader alleen|defect|kapot|reparatie|parts only|for parts|empty box|lege doos)\b", re.I)
-
-def _web_condition(url, text):
-    parsed = urllib.parse.urlparse(url)
-    host = (parsed.hostname or "").lower().removeprefix("www.")
-    if any(host == item or host.endswith("." + item) for item in _WEB_REFURBISHED_HOSTS) or _WEB_REFURBISHED_WORDS.search(text):
-        return "refurbished"
-    if _WEB_NEW_WORDS.search(text):
-        return "new"
-    if any(host == item or host.endswith("." + item) for item in _WEB_NEW_HOSTS):
-        return "new"
-    if host == "tweakers.net" and "/aanbod/" in parsed.path.lower():
-        return "used"
-    if any(host == item or host.endswith("." + item) for item in _WEB_USED_HOSTS) or _WEB_USED_WORDS.search(text):
-        return "used"
-    return "unknown"
-
-def fetch_external_market_offer(row, q):
-    """Fetch a real result page and extract its visible or structured EUR price."""
-    url = row.get("url", "")
-    if not _safe_web_url(url):
-        return None
-    document, final_url = "", url
-    try:
-        request = urllib.request.Request(url, headers={
-            **HEADERS, "User-Agent": "Mozilla/5.0 (compatible; DealRadarMarketResearch/1.0)",
-            "Accept": "text/html,application/xhtml+xml",
-        })
-        with urllib.request.urlopen(request, timeout=4) as response:
-            final_url = response.geturl() if hasattr(response, "geturl") else url
-            if _safe_web_url(final_url):
-                document = response.read(850000).decode("utf-8", errors="replace")
-    except Exception:
-        pass
-    page_text = _web_strip_html(document)[:9000]
-    identity_text = " ".join((row.get("title", ""), row.get("snippet", ""), page_text[:3500]))
-    if _WEB_BAD_WORDS.search(identity_text) or not title_matches_query(q, identity_text):
-        return None
-    group = group_of(q, identity_text)
-    if (q.get("strict_group") or q.get("group_regex") or q.get("group_type") in ("model_required", "television")) and group == "unknown":
-        return None
-    condition = _web_condition(final_url, identity_text)
-    if condition not in ("used", "new"):
-        return None
-    structured = _structured_euro_prices(document)
-    visible = _visible_euro_prices(" ".join((row.get("title", ""), row.get("snippet", ""), page_text)))
-    price = structured[0] if structured else (visible[0] if visible else None)
-    if price is None:
-        return None
-    host = (urllib.parse.urlparse(final_url).hostname or "").lower().removeprefix("www.")
-    return {
-        "title": str(row.get("title") or host)[:220], "url": final_url, "domain": host,
-        "price_eur": round(float(price), 2), "condition": condition, "group": group,
-        "snippet": str(row.get("snippet") or "")[:500],
-    }
-
-def _readable_market_group(group):
-    return " ".join(re.findall(r"[a-z]+|[0-9]+", str(group or "").lower())).replace("gb", " gb").replace("tb", " tb")
-
 def _market_median(values):
     return round(float(statistics.median(values)), 2) if values else None
-
-def _market_lower_quartile(values):
-    if not values:
-        return None
-    if len(values) < 4:
-        return round(float(min(values)), 2)
-    return round(float(statistics.quantiles(values, n=4, method="inclusive")[0]), 2)
-
-def get_web_market_reference(db, q, candidate_groups=None, cfg=None):
-    """Cache independent Dutch used/new observations; never calls Gemini Search Grounding."""
-    cfg = cfg or {}
-    settings = cfg.get("web_market_search", {})
-    qkey = str(q.get("key") or "")
-    groups = sorted({str(group) for group in (candidate_groups or []) if group and group != "unknown"})
-    group_terms = [_readable_market_group(group) for group in groups[:8]]
-    anchors = [str(q.get("query") or q.get("label") or "").strip()]
-    anchors.extend(str(value).strip() for value in (q.get("search_variants") or [])[:4] if str(value).strip())
-    anchors = list(dict.fromkeys(value for value in anchors if value))
-    if not anchors:
-        return {"sources": [], "used_price_eur": None, "new_price_eur": None, "confidence": 0.0, "sample_count": 0, "rationale": ""}
-    primary_anchor = anchors[0].replace('"', "")[:120]
-    if group_terms:
-        group_hint = group_terms[0].replace('"', "")[:70]
-        if group_hint.lower() not in primary_anchor.lower():
-            primary_anchor = (primary_anchor + " " + group_hint).strip()
-    used_query = '"' + primary_anchor + '" tweedehands OR gebruikt OR occasion OR used'
-    new_query = '"' + primary_anchor + '" nieuw OR nieuwprijs OR new OR kopen'
-    fingerprint_data = {
-        "provider": "bing-rss-simple-query-tolerant-parser-v3", "query": q.get("query"), "label": q.get("label"),
-        "include_any": q.get("include_any", []), "search_variants": q.get("search_variants", []),
-        "require_regex": q.get("require_regex"), "group_regex": q.get("group_regex"),
-        "exclude": q.get("exclude", []), "exclude_regex": q.get("exclude_regex", []),
-        "used_query": used_query, "new_query": new_query,
-    }
-    fingerprint = hashlib.sha256(json.dumps(fingerprint_data, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
-    now = int(time.time())
-    cached = db.execute(
-        "SELECT fingerprint, used_price_eur, new_price_eur, confidence, sample_count, rationale, sources_json, checked_at "
-        "FROM ai_market_references WHERE qkey=?", (qkey,),
-    ).fetchone()
-    if cached and cached[0] == fingerprint:
-        cached_sources = cached[6] or "[]"
-        ttl = max(1, int(settings.get("cache_success_hours", 18))) * 3600 if cached_sources not in ("", "[]") else max(1, int(settings.get("cache_empty_hours", 2))) * 3600
-        if now - int(cached[7]) < ttl:
-            try:
-                return {
-                    "used_price_eur": cached[1], "new_price_eur": cached[2],
-                    "confidence": float(cached[3]), "sample_count": int(cached[4]),
-                    "rationale": cached[5] or "", "sources": json.loads(cached_sources),
-                }
-            except (TypeError, ValueError, json.JSONDecodeError):
-                pass
-    rows, errors = [], []
-    per_condition = max(2, min(4, int(settings.get("results_per_condition", 2))))
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        futures = [pool.submit(search_external_web, query) for query in (used_query, new_query)]
-        for future in as_completed(futures):
-            try:
-                rows.extend(future.result()[:per_condition])
-            except Exception as exc:
-                errors.append(type(exc).__name__ + ": " + str(exc)[:100])
-    unique_rows = list({row["url"]: row for row in rows if row.get("url")}.values())[:8]
-    offers = []
-    workers = max(2, min(8, int(settings.get("page_fetch_workers", 8))))
-    with ThreadPoolExecutor(max_workers=workers) as pool:
-        futures = [pool.submit(fetch_external_market_offer, row, q) for row in unique_rows]
-        for future in as_completed(futures):
-            try:
-                offer = future.result()
-                if offer and not any(existing["url"] == offer["url"] for existing in offers):
-                    offers.append(offer)
-            except Exception:
-                continue
-    offers.sort(key=lambda item: (item.get("condition") != "used", item.get("domain", ""), item.get("price_eur", 0)))
-    used = [item for item in offers if item.get("condition") == "used"]
-    new = [item for item in offers if item.get("condition") == "new"]
-    new_domains = {item.get("domain") for item in new if item.get("domain")}
-    confidence = 0.82 if len(used) >= 8 else (0.68 if len(used) >= 3 else (0.66 if len(new_domains) >= 2 else 0.0))
-    rationale = f"Внешний поиск: {len(used)} цен подержанных товаров и {len(new)} цен новых товаров из найденных страниц."
-    if errors and not offers:
-        log(f"[{qkey}] внешний поиск цен временно недоступен: {'; '.join(errors[:2])}")
-    db.execute(
-        "INSERT OR REPLACE INTO ai_market_references "
-        "(qkey,fingerprint,used_price_eur,new_price_eur,confidence,sample_count,rationale,sources_json,checked_at) "
-        "VALUES(?,?,?,?,?,?,?,?,?)",
-        (qkey, fingerprint, _market_median([item["price_eur"] for item in used]),
-         _market_median([item["price_eur"] for item in new]), confidence, len(used),
-         rationale, json.dumps(offers, ensure_ascii=False), now),
-    )
-    db.commit()
-    if offers:
-        log(f"[{qkey}] внешний рынок: б/у={len(used)}, новые={len(new)}, ссылок={len(offers)}")
-    return {
-        "used_price_eur": _market_median([item["price_eur"] for item in used]),
-        "new_price_eur": _market_median([item["price_eur"] for item in new]),
-        "confidence": confidence, "sample_count": len(used), "rationale": rationale, "sources": offers,
-    }
-
-def web_market_reference_for_group(web_data, group, q):
-    if not web_data or group == "unknown":
-        return {"used_prices": [], "new_prices": [], "new_sources": [], "sources": [], "confidence": 0.0, "new_domain_count": 0}
-    strict = bool(q.get("strict_group") or q.get("group_regex") or q.get("group_type") in ("model_required", "television"))
-    sources = [item for item in (web_data.get("sources") or []) if isinstance(item, dict)
-               and (item.get("group") == group if strict else item.get("group") in (group, "all"))]
-    used_sources = [item for item in sources if item.get("condition") == "used"
-                    and not str(item.get("domain") or "").endswith("marktplaats.nl")
-                    and isinstance(item.get("price_eur"), (int, float))]
-    new_sources = [item for item in sources if item.get("condition") == "new"
-                   and isinstance(item.get("price_eur"), (int, float))]
-    new_domains = {str(item.get("domain") or "") for item in new_sources if item.get("domain")}
-    return {
-        "used_prices": [float(item["price_eur"]) for item in used_sources],
-        "new_prices": [float(item["price_eur"]) for item in new_sources],
-        "new_sources": new_sources, "sources": sources,
-        "confidence": 0.82 if len(used_sources) >= 8 else (0.68 if len(used_sources) >= 3 else (0.66 if len(new_domains) >= 2 else 0.0)),
-        "new_domain_count": len(new_domains),
-        "rationale": web_data.get("rationale") or "Оценка по найденным внешним страницам.",
-    }
 
 
 def review_listings_with_ai(db, q, items, max_new=None):
@@ -1869,12 +1262,6 @@ def check_listing_status(url, timeout=15):
         return None
     except Exception:
         return None
-
-
-def check_listing_alive(url, timeout=12):
-    """Backward-compatible wrapper: True (live), False (removed), None (unknown)."""
-    status = check_listing_status(url, timeout)
-    return None if status is None else status != "removed"
 
 
 # ---------------------------------------------------------------------------
@@ -2744,11 +2131,11 @@ def notify_new_deals(db, deals, cfg, now):
 
 def build_funnel(metrics, catalog_new):
     """Processing funnel of this run: how many listings passed each stage and why the rest did not."""
-    basic = {key: metrics.get(key, 0) for key in ("rejectedTitle", "rejectedAccessory", "aiRejected", "rejectedOldModel",
+    basic = {key: metrics.get(key, 0) for key in ("rejectedTitle", "rejectedAccessory", "aiRejected",
                                                   "rejectedPriceRange", "rejectedPriceType", "rejectedInvalid",
                                                   "rejectedExternalLink", "rejectedDistance")}
     labels = {"rejectedTitle": "другая модель / название", "rejectedAccessory": "аксессуар", "aiRejected": "AI: не тот товар",
-              "rejectedOldModel": "устаревшая модель", "rejectedPriceRange": "ниже порога категории",
+              "rejectedPriceRange": "ниже порога категории",
               "rejectedPriceType": "bieden / тип цены", "rejectedInvalid": "некорректные, лоты", "rejectedExternalLink": "ссылка на внешний сайт",
               "rejectedDistance": "вне радиуса"}
     unique = metrics.get("unique", 0)
@@ -2916,7 +2303,7 @@ def deal_score(deal, listing_age_hours):
 
 
 def make_feed_deal(q, it, med, discount, flags, grp, status, market_samples, reason=None,
-                   economics=None, reference_type="marktplaats", new_price=None, model_year=None,
+                   economics=None, reference_type="marktplaats", new_price=None,
                    market_median_price=None, market_sources=None):
     confidence = "retail_proxy" if reference_type == "new_retail" else ("high" if market_samples >= q.get("min_samples", 8) else ("preliminary" if med is not None else "none"))
     economics = economics or {}
@@ -2934,7 +2321,6 @@ def make_feed_deal(q, it, med, discount, flags, grp, status, market_samples, rea
         "profit_roi": economics.get("profit_roi"),
         "price_reference_type": reference_type,
         "new_price": round(float(new_price), 2) if new_price is not None else None,
-        "model_year": model_year,
         "status": status, "market_confidence": confidence,
         "market_samples": int(market_samples), "evaluation_reason": reason,
         "market_sources": market_sources or [],
@@ -2963,7 +2349,7 @@ def run_once(cfg, db, dry=False):
     retail_references = load_retail_prices()
     metrics = {
         "checked": 0, "unique": 0, "duplicates": 0,
-        "rejectedTitle": 0, "rejectedExternalLink": 0, "rejectedOldModel": 0,
+        "rejectedTitle": 0, "rejectedExternalLink": 0,
         "rejectedInvalid": 0, "rejectedPriceType": 0, "rejectedPriceRange": 0, "rejectedDistance": 0,
         "accepted": 0, "candidates": 0, "strongDeals": 0, "goodDeals": 0,
         "reviewCandidates": 0, "newDeals": 0, "alreadyPublished": 0,
@@ -3010,11 +2396,6 @@ def run_once(cfg, db, dry=False):
         if has_external_website_link(deal.get("description") or ""):
             continue
         deal_id = str(deal["listing_id"])
-        if isinstance(q, dict) and q.get("group_type") == "television":
-            year = television_model_year(" ".join([deal.get("title") or "", deal.get("description") or ""]))
-            if year is None or year < int(q.get("min_model_year", 2023)):
-                continue
-            deal["model_year"] = year
         if deal.get("estimated_profit") is None or deal.get("profit_roi") is None:
             deal.update({
                 "status": "candidate", "market_price": None, "discount": None,
@@ -3133,13 +2514,13 @@ def run_once(cfg, db, dry=False):
             elif (rejection == "title" and ai_confident and ai_decision["same_product"] and ai_decision["comparable"]
                   and not (q.get("require_regex") or q.get("strict_group") or q.get("group_regex")
                            or q.get("exclude") or q.get("exclude_regex")
-                           or q.get("group_type") in ("model_required", "television"))):
+                           or q.get("group_type") == "model_required")):
                 rejection = None
                 metrics["aiRescued"] += 1
             if rejection:
                 metric = {
                     "title": "rejectedTitle", "external_link": "rejectedExternalLink",
-                    "old_model": "rejectedOldModel", "invalid": "rejectedInvalid",
+                    "invalid": "rejectedInvalid",
                     "price_type": "rejectedPriceType", "price_range": "rejectedPriceRange",
                     "distance": "rejectedDistance", "ai_mismatch": "aiRejected",
                     "accessory": "rejectedAccessory", "quantity": "rejectedInvalid",
@@ -3315,7 +2696,6 @@ def run_once(cfg, db, dry=False):
                 market_display_price = market_value if reference_type == "external_used" else economics["expected_resale_price"]
                 discount = 1 - item["price"] / market_display_price if market_display_price else None
 
-            model_year = television_model_year(item["text"]) if q.get("group_type") == "television" else None
             deal_threshold = float(q.get("threshold", 0.25))
             good_threshold = float(q.get("good_threshold", max(0.12, deal_threshold - 0.08)))
             profitable = bool(economics and economics["profitable"] and economics["estimated_profit"] >= float(q.get("min_deal_profit", 50)))
@@ -3442,7 +2822,7 @@ def run_once(cfg, db, dry=False):
             } for offer in ordered_offers if str(offer.get("url") or "").startswith("https://")][:15]
             feed_deals[listing_id] = make_feed_deal(
                 q, item, market_display_price, discount, flags, group, status, sample_count, reason,
-                economics=economics, reference_type=reference_type, new_price=new_price, model_year=model_year,
+                economics=economics, reference_type=reference_type, new_price=new_price,
                 market_median_price=valuation.get("used_value") if reference_type == "external_used" else None,
                 market_sources=market_sources,
             )
@@ -3536,7 +2916,7 @@ def run_once(cfg, db, dry=False):
     now_iso = datetime.now(timezone.utc).isoformat()
     changed = fresh_deals != feed_doc.get("deals", [])
     primary_rejected = sum(metrics[key] for key in (
-        "rejectedTitle", "rejectedExternalLink", "rejectedOldModel", "rejectedInvalid",
+        "rejectedTitle", "rejectedExternalLink", "rejectedInvalid",
         "rejectedPriceType", "rejectedPriceRange", "rejectedDistance", "aiRejected"
     ))
     rejected_total = primary_rejected + sum(metrics[key] for key in (

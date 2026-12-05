@@ -251,7 +251,7 @@ cd web && npm test                             # identity, prices, economics, ad
 - Actual Marktplaats listings with photos, asking price, estimated market price, discount, location, and risk flags.
 - Three offer tiers: strong verified deals, good-value deals, and candidates awaiting comparable market data.
 - Scan analytics distinguish raw result rows, unique listings, duplicate matches, and reasons for rejection.
-- Product-aware price groups for televisions (brand, diagonal, panel, resolution) and model-specific matching for drones, microphones, headphones, and Michael Kors bags/backpacks.
+- Model-specific matching for drones, microphones, headphones, and Michael Kors bags/backpacks.
 - Direct Marktplaats link on every card.
 - Filters for category, price range, minimum discount, and distance.
 - Catalog refresh every 2 minutes and when the app returns to the foreground.
@@ -266,7 +266,7 @@ Profit estimates reserve 5% against the observed Marktplaats median, 4% for buye
 
 ## Редактирование дизайна
 
-Визуальная тема находится в `web/design/index.html`. Редактируй CSS внутри тега `<style>`: цвета, шрифты, размеры, отступы, карточки, кнопки, адаптивность и анимации. Next.js автоматически подключает эти стили из файла. Логика API, Telegram, сканера и расчётов остаётся отдельно. Структура интерактивных React-компонентов и обработчики событий находятся в `web/app/page.tsx`; при изменении структуры функциональных блоков обновляй соответствующую React-разметку, сохраняя существующие CSS-классы.
+Стили приложения — `web/app/(app)/globals.css`, сайта — `web/app/(site)/site.css`. Интерфейс приложения — `web/app/(app)/page.tsx` и `web/app/(app)/components/`.
 
 ## Telegram notifications
 

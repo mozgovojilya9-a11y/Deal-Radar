@@ -33,7 +33,6 @@ export type Deal = {
   marktplaats_samples?: number;
   reserved?: boolean;
   new_price?: number | null;
-  model_year?: number | null;
   status?: DealStatus;
   market_confidence?: "high" | "preliminary" | "retail_proxy" | "none";
   market_samples?: number;
@@ -86,7 +85,6 @@ export type ScannerStats = {
   duplicates: number;
   rejectedTitle: number;
   rejectedExternalLink: number;
-  rejectedOldModel: number;
   rejectedInvalid: number;
   rejectedPriceType: number;
   rejectedPriceRange: number;

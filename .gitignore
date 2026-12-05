@@ -11,3 +11,4 @@ web/.next/
 web/out/
 web/tsconfig.tsbuildinfo
 *.tsbuildinfo
+.DS_Store

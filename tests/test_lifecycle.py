@@ -63,8 +63,7 @@ class LifecycleTests(unittest.TestCase):
     def scan(self, rows, cfg=CFG, at=None):
         db = bot.open_db()
         try:
-            patches = [mock.patch.object(bot, "fetch_query", return_value=rows),
-                       mock.patch.object(bot, "get_web_market_reference", return_value={"sources": [], "rationale": ""})]
+            patches = [mock.patch.object(bot, "fetch_query", return_value=rows)]
             if at is not None:
                 patches.append(mock.patch.object(bot.time, "time", return_value=at))
             for patch in patches:
@@ -207,8 +206,7 @@ class LifecycleTests(unittest.TestCase):
         seed = [listing(f"s{i}", 400) for i in range(6)]
         db = bot.open_db()
         try:
-            with mock.patch.object(bot, "fetch_query", side_effect=[OSError("HTTP Error 429: Too Many Requests"), seed]), \
-                 mock.patch.object(bot, "get_web_market_reference", return_value={"sources": []}):
+            with mock.patch.object(bot, "fetch_query", side_effect=[OSError("HTTP Error 429: Too Many Requests"), seed]):
                 bot.run_once(CFG, db)
         finally:
             db.close()
@@ -223,8 +221,7 @@ class LifecycleTests(unittest.TestCase):
             calls = []
             db = bot.open_db()
             try:
-                with mock.patch.object(bot, "fetch_query", side_effect=lambda _cfg, q, _pages: calls.append(q["key"]) or []), \
-                     mock.patch.object(bot, "get_web_market_reference", return_value={"sources": []}):
+                with mock.patch.object(bot, "fetch_query", side_effect=lambda _cfg, q, _pages: calls.append(q["key"]) or []):
                     bot.run_once(cfg, db)
             finally:
                 db.close()
@@ -462,8 +459,7 @@ class LifecycleTests(unittest.TestCase):
         before = set(self.feed())
         db = bot.open_db()
         try:
-            with mock.patch.object(bot, "fetch_query", side_effect=OSError("blocked")), \
-                 mock.patch.object(bot, "get_web_market_reference", return_value={"sources": []}):
+            with mock.patch.object(bot, "fetch_query", side_effect=OSError("blocked")):
                 bot.run_once(CFG, db)
         finally:
             db.close()
