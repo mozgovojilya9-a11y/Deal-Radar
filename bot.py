@@ -2324,25 +2324,25 @@ def empty_streak(db, key, limit=5):
     return max(1, streak)
 
 
-def grounding_allowance(db, settings, now):
-    """Google Search lookups through Gemini this run may use: per-run and per-day limits share one free quota."""
-    per_run = int(settings.get("grounding_per_run", 0))
-    per_day = int(settings.get("grounding_per_day", 0))
+def _search_used_today(db, kind, now):
+    day = datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%d")
+    row = db.execute("SELECT v FROM meta WHERE k=?", (kind + "_day",)).fetchone()
+    used = int(str(row[0]).split(":", 1)[1] or 0) if row and str(row[0]).startswith(day + ":") else 0
+    return day, used
+
+
+def search_allowance(db, settings, now, kind):
+    """Paid-quota lookups ("grounding": Google via Gemini, "tavily") this run may use: per-run and per-day limits."""
+    per_run = int(settings.get(kind + "_per_run", 0))
+    per_day = int(settings.get(kind + "_per_day", 0))
     if per_run <= 0 or per_day <= 0:
         return 0
-    day = datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%d")
-    row = db.execute("SELECT v FROM meta WHERE k='grounding_day'").fetchone()
-    used = 0
-    if row and str(row[0]).startswith(day + ":"):
-        used = int(str(row[0]).split(":", 1)[1] or 0)
-    return max(0, min(per_run, per_day - used))
+    return max(0, min(per_run, per_day - _search_used_today(db, kind, now)[1]))
 
 
-def use_grounding(db, count, now):
-    day = datetime.fromtimestamp(now, timezone.utc).strftime("%Y-%m-%d")
-    row = db.execute("SELECT v FROM meta WHERE k='grounding_day'").fetchone()
-    used = int(str(row[0]).split(":", 1)[1] or 0) if row and str(row[0]).startswith(day + ":") else 0
-    db.execute("INSERT OR REPLACE INTO meta(k, v) VALUES('grounding_day', ?)", (f"{day}:{used + int(count)}",))
+def use_search(db, kind, count, now):
+    day, used = _search_used_today(db, kind, now)
+    db.execute("INSERT OR REPLACE INTO meta(k, v) VALUES(?, ?)", (kind + "_day", f"{day}:{used + int(count)}"))
     db.commit()
 
 
@@ -2452,7 +2452,9 @@ def prepare_external_valuations(db, pending, cfg, now, metrics, previous_deals, 
         due.append((0 if entry["hot"] else 1 if entry["promising"] else 2, -len(entry["members"]), latest["checked_at"] if latest else 0, key, entry))
     due.sort(key=lambda row: row[:3])
     requests = []
-    grounding_left = grounding_allowance(db, settings, now)
+    # Google via Gemini and Tavily have small free quotas shared with the in-app advisor.
+    left = {kind: search_allowance(db, settings, now, kind) if os.environ.get(env) else 0
+            for kind, env in (("grounding", "GEMINI_API_KEY"), ("tavily", "TAVILY_API_KEY"))}
     for _hot, _count, _checked, key, entry in due[:per_run]:
         titles = sorted((str(item.get("title") or "") for item in entry["members"]), key=lambda title: (len(title) < 12, len(title)))
         group = entry["group"]
@@ -2461,14 +2463,16 @@ def prepare_external_valuations(db, pending, cfg, now, metrics, previous_deals, 
             "hint": group.replace("-", " ") if group and group not in ("unknown", "all", "other") else None,
             "referencePrice": min(float(item["price"]) for item in entry["members"]),
         }
-        # Google Search (Gemini) goes to the front of the queue: deals, cheap listings, then the largest groups.
-        if grounding_left > 0 and os.environ.get("GEMINI_API_KEY"):
-            request["grounding"] = True
-            grounding_left -= 1
-            metrics["externalGrounded"] = metrics.get("externalGrounded", 0) + 1
+        # The front of the queue (deals, cheap listings, the largest groups) gets the quota searches.
+        for kind, metric in (("grounding", "externalGrounded"), ("tavily", "externalTavily")):
+            if left[kind] > 0:
+                request[kind] = True
+                left[kind] -= 1
+                metrics[metric] = metrics.get(metric, 0) + 1
         requests.append(request)
-    if metrics.get("externalGrounded"):
-        use_grounding(db, metrics["externalGrounded"], now)
+    for kind, metric in (("grounding", "externalGrounded"), ("tavily", "externalTavily")):
+        if metrics.get(metric):
+            use_search(db, kind, metrics[metric], now)
     metrics["externalQueued"] += max(0, len(due) - len(requests))
     if requests:
         log(f"внешняя оценка рынка: {len(requests)} моделей (в очереди ещё {max(0, len(due) - len(requests))})")

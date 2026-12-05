@@ -159,14 +159,15 @@ class GroundingBudgetTest(unittest.TestCase):
         self.db.execute("CREATE TABLE meta(k TEXT PRIMARY KEY, v TEXT)")
 
     def test_per_run_and_per_day_limits(self):
-        settings = {"grounding_per_run": 2, "grounding_per_day": 3}
+        settings = {"grounding_per_run": 2, "grounding_per_day": 3, "tavily_per_run": 1, "tavily_per_day": 20}
         day = 1_800_000_000
-        self.assertEqual(bot.grounding_allowance(self.db, settings, day), 2)
-        bot.use_grounding(self.db, 2, day)
-        self.assertEqual(bot.grounding_allowance(self.db, settings, day + 600), 1)
-        bot.use_grounding(self.db, 1, day + 600)
-        self.assertEqual(bot.grounding_allowance(self.db, settings, day + 1200), 0)
-        self.assertEqual(bot.grounding_allowance(self.db, settings, day + 86400), 2)  # a new day
+        self.assertEqual(bot.search_allowance(self.db, settings, day, "grounding"), 2)
+        bot.use_search(self.db, "grounding", 2, day)
+        self.assertEqual(bot.search_allowance(self.db, settings, day + 600, "grounding"), 1)
+        bot.use_search(self.db, "grounding", 1, day + 600)
+        self.assertEqual(bot.search_allowance(self.db, settings, day + 1200, "grounding"), 0)
+        self.assertEqual(bot.search_allowance(self.db, settings, day + 1200, "tavily"), 1)  # separate counters
+        self.assertEqual(bot.search_allowance(self.db, settings, day + 86400, "grounding"), 2)  # a new day
 
     def test_off_without_limits(self):
-        self.assertEqual(bot.grounding_allowance(self.db, {}, 1_800_000_000), 0)
+        self.assertEqual(bot.search_allowance(self.db, {}, 1_800_000_000, "tavily"), 0)

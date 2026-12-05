@@ -8,7 +8,8 @@
 import { researchMarket } from "../lib/market-research";
 
 /** grounding: the scanner picked this model for a Google Search through Gemini (its quota is small). */
-type Request = { key: string; title: string; hint?: string | null; referencePrice?: number | null; grounding?: boolean };
+/** tavily: the scanner allowed one Tavily search for this model (the free quota is shared with the advisor). */
+type Request = { key: string; title: string; hint?: string | null; referencePrice?: number | null; grounding?: boolean; tavily?: boolean };
 
 async function readStdin(): Promise<string> {
   const chunks: Buffer[] = [];
@@ -37,6 +38,7 @@ await Promise.all(Array.from({ length: concurrency }, async () => {
         // Google Search through Gemini finds shop prices (bol.com, MediaMarkt, Amazon, brand shops) that
         // block the scanner's servers. Its quota is small, so bot.py picks which models get it.
         grounding: request.grounding === true || process.env.MARKET_CLI_GROUNDING === "1",
+        tavilyQueries: request.tavily === true ? 1 : 0,
         fresh: true,
         budgetMs,
       });

@@ -279,6 +279,8 @@ export type ResearchOptions = {
   fresh?: boolean;
   /** Use Google Search through the Gemini API when GEMINI_API_KEY is set (default true). */
   grounding?: boolean;
+  /** Searches that may use Tavily (free 1,000 a month, shared with the advisor); default unlimited. */
+  tavilyQueries?: number;
   /** Shops the user explicitly asked about (e.g. "price on Amazon"): searched in a targeted way. */
   focusShops?: Array<{ name: string; domains: string[] }>;
 };
@@ -638,10 +640,14 @@ export async function researchMarket(title: string, options: ResearchOptions = {
   const runSearches = async () => {
     // Small concurrency keeps every provider under its rate limit.
     const pending = [...new Set(queries)];
+    let tavilyLeft = options.tavilyQueries ?? Number.POSITIVE_INFINITY;
     const workers = Array.from({ length: 3 }, async () => {
       while (pending.length && Date.now() < deadline - 9000) {
         const query = pending.shift()!;
-        const outcome = await searchWithFailover(query, { mustContain, minRelevant: 4, maxProviders: 4, timeoutMs: 7000 });
+        // The first queries ("<model> prijs") are the ones that find shop prices: they get Tavily first.
+        const useTavily = tavilyLeft > 0;
+        if (useTavily) tavilyLeft -= 1;
+        const outcome = await searchWithFailover(query, { mustContain, minRelevant: 4, maxProviders: 4, timeoutMs: 7000, skip: useTavily ? undefined : ["Tavily"] });
         attempts.push(...outcome.attempts);
         for (const row of outcome.results) searchRows.push({ ...row, query });
       }
