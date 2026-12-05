@@ -3,7 +3,7 @@ import type { Locale } from "./i18n";
 
 /** Site group keys, in the same order as CATEGORY_GROUPS in lib/categories.ts. */
 export const GROUP_KEYS = [
-  "phones", "computers", "consoles", "audio", "cameras", "tv", "smartwatches", "watches", "bags", "eyewear",
+  "phones", "computers", "consoles", "audio", "cameras", "home", "smartwatches", "watches", "bags", "eyewear",
 ] as const;
 export type GroupKey = (typeof GROUP_KEYS)[number];
 
@@ -13,7 +13,7 @@ const GROUP_BY_RU: Record<string, GroupKey> = {
   "Игровые консоли": "consoles",
   "Наушники и аудио": "audio",
   "Камеры и объективы": "cameras",
-  "Телевизоры и техника": "tv",
+  "Техника для дома": "home",
   "Умные часы": "smartwatches",
   "Обычные часы": "watches",
   "Сумки и рюкзаки": "bags",
@@ -32,7 +32,6 @@ const LABEL_PATTERNS: Array<[RegExp, Record<Locale, (brand: string) => string>]>
 ];
 const FIXED_LABELS: Record<string, Record<Locale, string>> = {
   "Дроны DJI": { nl: "DJI-drones", en: "DJI drones" },
-  "Телевизоры": { nl: "Televisies", en: "TVs" },
 };
 
 export function siteCategoryLabel(key: string, locale: Locale): string {
@@ -67,7 +66,6 @@ export const FOCUS_KEYS: Record<string, string[]> = {
   airpods: ["airpods-max"],
   rayban: ["rayban"],
   playstation: ["ps5"],
-  tv: ["televisions"],
   cameras: ["camera-sony", "camera-canon", "lens-sony-fe", "action-camera-gopro"],
   drones: ["drones"],
   bags: ["bag-michael-kors", "backpack-michael-kors", "bag-northface"],

@@ -2,7 +2,7 @@ export type Category = { key: string; label: string; group: string };
 
 export const CATEGORY_GROUPS = [
   "Телефоны и планшеты", "Компьютеры", "Игровые консоли", "Наушники и аудио", "Камеры и объективы",
-  "Телевизоры и техника", "Умные часы", "Обычные часы", "Сумки и рюкзаки", "Очки",
+  "Техника для дома", "Умные часы", "Обычные часы", "Сумки и рюкзаки", "Очки",
 ] as const;
 
 export const CATEGORIES: Category[] = [
@@ -28,8 +28,7 @@ export const CATEGORIES: Category[] = [
   { key: "lens-sony-fe", label: "Объективы Sony FE", group: "Камеры и объективы" },
   { key: "action-camera-gopro", label: "GoPro", group: "Камеры и объективы" },
   { key: "drones", label: "Дроны DJI", group: "Камеры и объективы" },
-  { key: "televisions", label: "Телевизоры", group: "Телевизоры и техника" },
-  { key: "dyson", label: "Dyson", group: "Телевизоры и техника" },
+  { key: "dyson", label: "Dyson", group: "Техника для дома" },
   { key: "apple-watch", label: "Apple Watch", group: "Умные часы" },
   { key: "watch-tissot", label: "Tissot", group: "Обычные часы" },
   { key: "watch-diesel", label: "Diesel", group: "Обычные часы" },

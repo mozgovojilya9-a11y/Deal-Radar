@@ -17,7 +17,7 @@ export const nl = {
       },
       categories: {
         title: "Categorieën — welke producten Deal Radar volgt",
-        description: "AirPods, Ray-Ban Meta, PlayStation, tv's, camera's, DJI-drones, Michael Kors, microfoons en meer: de zoekopdrachten die de scanner echt op Marktplaats uitvoert.",
+        description: "AirPods, Ray-Ban Meta, PlayStation, camera's, DJI-drones, Michael Kors, microfoons en meer: de zoekopdrachten die de scanner echt op Marktplaats uitvoert.",
       },
       about: {
         title: "Over Deal Radar — een onafhankelijk project van Illia Mozghovoi",
@@ -283,7 +283,7 @@ export const nl = {
       consoles: "Gameconsoles",
       audio: "Koptelefoons & audio",
       cameras: "Camera's, objectieven & drones",
-      tv: "Tv's & huishoudtechniek",
+      home: "Huishoudtechniek",
       smartwatches: "Smartwatches",
       watches: "Horloges",
       bags: "Tassen & rugzakken",
@@ -293,7 +293,6 @@ export const nl = {
       { key: "airpods", title: "Apple AirPods", models: "AirPods Max, AirPods Max 2", note: "Losse oordopjes, losse cases en hoesjes worden afgewezen." },
       { key: "rayban", title: "Ray-Ban Meta", models: "Ray-Ban Meta Wayfarer Gen 2 (RW4012)", note: "Eerdere generaties en etuis worden niet gekoppeld." },
       { key: "playstation", title: "PlayStation", models: "PlayStation 5 (disc, digital, Slim, Pro)", note: "Losse controllers, skins en racesturen worden weggefilterd." },
-      { key: "tv", title: "Televisies", models: "Modeljaar 2023 en nieuwer — OLED, QLED, LG, Samsung, Sony Bravia, Philips Ambilight", note: "Tv-meubels, beugels, afstandsbedieningen en defecte panelen vallen af." },
       { key: "cameras", title: "Camera's", models: "Sony Alpha (A7 IV/V, A6700, ZV-E10), Canon EOS R, GoPro Hero 11–14, Sony FE-objectieven", note: "Tassen, riemen, accu's en alleen-objectief-advertenties worden weggefilterd." },
       { key: "drones", title: "DJI & drones", models: "DJI Mini 2/3/4, Mavic 2/3, Air 2/3, Avata, Neo, FPV", note: "Propellers, accu's en onderdelen vallen af." },
       { key: "bags", title: "Michael Kors & tassen", models: "Michael Kors-tassen (Jet Set, Sloan, Mercer…) en -rugzakken, The North Face", note: "Portemonnees, riemen en sleutelhangers vallen af." },

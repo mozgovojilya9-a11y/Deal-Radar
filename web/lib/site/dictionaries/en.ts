@@ -19,7 +19,7 @@ export const en: Dictionary = {
       },
       categories: {
         title: "Categories — which products Deal Radar tracks",
-        description: "AirPods, Ray-Ban Meta, PlayStation, TVs, cameras, DJI drones, Michael Kors, microphones and more: the product searches the scanner actually runs on Marktplaats.",
+        description: "AirPods, Ray-Ban Meta, PlayStation, cameras, DJI drones, Michael Kors, microphones and more: the product searches the scanner actually runs on Marktplaats.",
       },
       about: {
         title: "About Deal Radar — an independent project by Illia Mozghovoi",
@@ -285,7 +285,7 @@ export const en: Dictionary = {
       consoles: "Game consoles",
       audio: "Headphones & audio",
       cameras: "Cameras, lenses & drones",
-      tv: "TVs & home tech",
+      home: "Home tech",
       smartwatches: "Smartwatches",
       watches: "Watches",
       bags: "Bags & backpacks",
@@ -295,7 +295,6 @@ export const en: Dictionary = {
       { key: "airpods", title: "Apple AirPods", models: "AirPods Max, AirPods Max 2", note: "Single earbuds, loose cases and covers are rejected." },
       { key: "rayban", title: "Ray-Ban Meta", models: "Ray-Ban Meta Wayfarer Gen 2 (RW4012)", note: "Earlier generations and cases are not matched." },
       { key: "playstation", title: "PlayStation", models: "PlayStation 5 (disc, digital, Slim, Pro)", note: "Loose controllers, skins and racing wheels are filtered out." },
-      { key: "tv", title: "Televisions", models: "Model year 2023 and newer — OLED, QLED, LG, Samsung, Sony Bravia, Philips Ambilight", note: "TV furniture, mounts, remotes and defective panels are excluded." },
       { key: "cameras", title: "Cameras", models: "Sony Alpha (A7 IV/V, A6700, ZV-E10), Canon EOS R, GoPro Hero 11–14, Sony FE lenses", note: "Bags, straps, batteries and lens-only listings are filtered out." },
       { key: "drones", title: "DJI & drones", models: "DJI Mini 2/3/4, Mavic 2/3, Air 2/3, Avata, Neo, FPV", note: "Propellers, batteries and spare parts are excluded." },
       { key: "bags", title: "Michael Kors & bags", models: "Michael Kors bags (Jet Set, Sloan, Mercer…) and backpacks, The North Face", note: "Wallets, belts and key rings are excluded." },

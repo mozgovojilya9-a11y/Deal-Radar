@@ -7,7 +7,7 @@ import { Icon, type IconName } from "./Icon";
 
 export const GROUP_ICON: Record<GroupKey, IconName> = {
   phones: "smartphone", computers: "laptop", consoles: "gamepad", audio: "headphones", cameras: "camera",
-  tv: "tv", smartwatches: "watch", watches: "watch", bags: "bag", eyewear: "glasses",
+  home: "layers", smartwatches: "watch", watches: "watch", bags: "bag", eyewear: "glasses",
 };
 
 export function dealIcon(categoryKey: string): IconName {
