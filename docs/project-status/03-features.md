@@ -42,6 +42,13 @@
 ## Веб-приложение без Telegram (с 05.12.2026)
 Устанавливается из браузера: iPhone — Safari → «Поделиться» → «На экран „Домой“»; Mac — Safari «Файл → Добавить в Dock» или Chrome/Edge «Установить»; Windows — Chrome/Edge «Установить Deal Radar». Страница загрузки на сайте: `/en/download`, `/nl/downloaden` (кнопка «Установить» в Chrome/Edge и инструкции для iPhone, Android, Mac, Windows; ссылка в шапке и подвале). Своя иконка и окно без адресной строки ([manifest](../../web/app/manifest.ts)), подсказка по установке в приложении. Вход не нужен. ИИ-советник, поиск по Marktplaats и жалобы работают и без Telegram; веб-посетители различаются по IP и имеют лимиты: советник 4/мин и 30/день, поиск 3/мин и 15/день ([web/lib/visitor.ts](../../web/lib/visitor.ts)). Если включить платную подписку, платные функции останутся только в Telegram (оплата — Telegram Stars).
 
+## Приложения для скачивания (с 05.12.2026)
+- **Mac** `Deal-Radar-mac.dmg` (Apple Silicon + Intel, ~224 МБ) и **Windows** `Deal-Radar-windows.exe` (x64 + ARM, ~237 МБ) — Electron, [apps/desktop](../../apps/desktop/): открывает Deal Radar в своём окне, ссылки на Marktplaats и магазины — в браузере, экран «Нет соединения».
+- **Android** `Deal-Radar-android.apk` (~1 МБ) — Capacitor, [apps/android](../../apps/android/).
+- Собираются бесплатно в GitHub Actions ([apps.yml](../../.github/workflows/apps.yml)) при изменениях в `apps/` и публикуются в Release `apps` с постоянными ссылками; кнопки на странице `/en/download`.
+- Без платных сертификатов: Mac просит один раз «Открыть всё равно» (Настройки → Конфиденциальность и безопасность), Windows — «Подробнее → Выполнить в любом случае», Android — разрешить установку из браузера. Для обновлений Android без переустановки нужен секрет `ANDROID_KEYSTORE_BASE64` + `ANDROID_KEYSTORE_PASSWORD`.
+- iPhone: только «На экран Домой» (настоящее приложение требует Apple Developer, $99/год).
+
 ## Публичный сайт (`/nl`, `/en`)
 Главная, «как работает», функции, категории, о проекте, FAQ, контакты, privacy, terms.
 Живые данные из фида (показываются только сделки старше 48 ч), демо-каталог.
