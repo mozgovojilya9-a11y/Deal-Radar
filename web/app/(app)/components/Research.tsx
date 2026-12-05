@@ -180,7 +180,7 @@ export function Research({ settings, onOpen }: { settings: SearchSettings; onOpe
             <p>{result.valuation.reason} · надёжность {CONF[result.valuation.confidence]} · независимых источников {result.valuation.sourceCount} на {result.valuation.domainCount} сайтах · проверено {new Date(result.valuation.checkedAt).toLocaleString("ru-RU")}</p>
             {result.marketplace.count ? <p>На Marktplaats сейчас: медиана {euro(result.marketplace.median, true)} по {result.marketplace.count} объявлениям — только для сравнения, в оценку не входит.</p> : null}
           </div>
-          {result.resale ? <p className="research-muted">База перепродажи: {euro(result.resale.basis, true)} ({result.resale.basisLabel}); прибыль ниже — после торга, комиссии 8% и €10 расходов.</p> : null}
+          {result.resale ? <p className="research-muted">База перепродажи: {euro(result.resale.basis, true)} ({result.resale.basisLabel}); прибыль ниже — после торга, комиссии 2% и €10 расходов.</p> : null}
           {result.corrections?.length ? <p className="research-muted">Запрос понят как «{result.query}» ({result.corrections.join(", ")})</p> : null}
           <h4>{showAll || !canFilter ? "Объявления на Marktplaats" : "Выгодные объявления на Marktplaats"} · {shownListings.length}</h4>
           {canFilter && !shownListings.length ? <p className="research-muted">Выгодных объявлений сейчас нет.</p> : null}

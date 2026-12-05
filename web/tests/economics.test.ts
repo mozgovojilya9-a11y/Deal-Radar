@@ -9,9 +9,9 @@ test("web profitability constants match the scanner config", () => {
 });
 
 test("profit after negotiation, fee and fixed costs equals the scanner formula", () => {
-  // Scanner: 295 * 0.95 = 280.25; *(1-0.04)*(1-0.08) - 10 - 150 = 87.52
+  // Scanner: 295 * 0.95 = 280.25; *(1-0.04)*(1-0.02) - 10 - 150 = 103.66
   const result = resaleEconomics(150, 295);
   assert.equal(result.expectedResale, 280.25);
-  assert.equal(result.profit, 87.52);
-  assert.equal(Math.round(result.roi * 100), 58);
+  assert.equal(result.profit, 103.66);
+  assert.equal(Math.round(result.roi * 100), 69);
 });

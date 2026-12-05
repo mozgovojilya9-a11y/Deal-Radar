@@ -3,20 +3,20 @@ import assert from "node:assert/strict";
 import { pricePosition, profitAt, profitSteps } from "../lib/detail";
 
 test("profit steps reproduce the scanner's profit for a real feed deal", () => {
-  // Canon EOS R50 from the live feed: asking €300, expected resale €522.50, scanner profit €151.47.
+  // Canon EOS R50: asking €300, expected resale €522.50; scanner profit with a 2% selling fee €181.57.
   const steps = profitSteps(300, 522.5);
   assert.deepEqual(steps.rows.map((row) => [row.key, row.amount]), [
-    ["resale", 522.5], ["negotiation", -20.9], ["fees", -40.13], ["fixed", -10], ["asking", -300],
+    ["resale", 522.5], ["negotiation", -20.9], ["fees", -10.03], ["fixed", -10], ["asking", -300],
   ]);
-  assert.equal(steps.netSale, 451.47);
-  assert.equal(steps.profit, 151.47);
-  assert.equal(steps.roi, 0.5049);
+  assert.equal(steps.netSale, 481.57);
+  assert.equal(steps.profit, 181.57);
+  assert.equal(steps.roi, 0.6052);
 });
 
 test("profit at another purchase price uses the same net sale", () => {
-  assert.deepEqual(profitAt(270, 522.5), { profit: 181.47, roi: 0.6721 });
-  assert.deepEqual(profitAt(451.47, 522.5), { profit: 0, roi: 0 });
-  assert.equal(profitAt(500, 522.5).profit, -48.53);
+  assert.deepEqual(profitAt(270, 522.5), { profit: 211.57, roi: 0.7836 });
+  assert.deepEqual(profitAt(481.57, 522.5), { profit: 0, roi: 0 });
+  assert.equal(profitAt(500, 522.5).profit, -18.43);
   assert.equal(profitAt(0, 522.5).roi, null);
 });
 

@@ -34,7 +34,7 @@ test("price questions are answered with amounts first and keep segments separate
   // The scanner estimate is used, never replaced by "price unknown".
   assert.equal(report.estimate?.amount, 295);
   assert.equal(report.estimate?.samples, 15);
-  assert.equal(report.profit?.amount, 87.52);
+  assert.equal(report.profit?.amount, 103.66);
   assert.ok(report.sources.some((source) => source.segment === "deal_radar" && source.url.endsWith("/m1")));
   // Marktplaats links are never presented as evidence of market value.
   assert.ok(!report.sources.some((source) => source.url.includes("marktplaats.nl")));

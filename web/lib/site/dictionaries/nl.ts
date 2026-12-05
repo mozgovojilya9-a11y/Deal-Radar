@@ -450,7 +450,7 @@ export const nl = {
       { title: "Hoesje voor AirPods Pro 2", ok: false, tag: "Accessoire" },
       { title: "PS5 Slim digital + 2 controllers", ok: true, tag: "PS5 Slim" },
     ],
-    breakdown: { basis: "Marktwaarde", resale: "Verwachte doorverkoopprijs", other: "Overige kosten", negotiation: "Onderhandeling koper (−4%)", fees: "Verkoopkosten (−8%)", fixed: "Vaste verkoopkosten", asking: "Vraagprijs", profit: "Geschatte winst" },
+    breakdown: { basis: "Marktwaarde", resale: "Verwachte doorverkoopprijs", other: "Overige kosten", negotiation: "Onderhandeling koper (−4%)", fees: "Verkoopkosten (−2%)", fixed: "Vaste verkoopkosten", asking: "Vraagprijs", profit: "Geschatte winst" },
     filters: { location: "Amersfoort · 30 km", price: "Prijs", discount: "Min. onder marktwaarde", exact: "Alleen exact model", categories: "Categorieën" },
     reserved: [
       { title: "DJI Mini 4 Pro Fly More Combo", state: "reserved" },

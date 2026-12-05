@@ -5,7 +5,7 @@
 export const PROFITABILITY = {
   market_resale_factor: 0.95,
   buyer_negotiation_rate: 0.04,
-  selling_fee_rate: 0.08,
+  selling_fee_rate: 0.02,
   fixed_selling_cost_eur: 10,
   extra_cost_eur: 0,
   min_profit_eur: 40,
