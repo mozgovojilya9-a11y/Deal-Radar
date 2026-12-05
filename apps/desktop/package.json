@@ -1,0 +1,46 @@
+{
+  "name": "deal-radar-desktop",
+  "productName": "Deal Radar",
+  "version": "1.0.0",
+  "description": "Deal Radar for Mac and Windows: the Deal Radar app in its own window.",
+  "author": "Deal Radar",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist:mac": "electron-builder --mac --publish never",
+    "dist:win": "electron-builder --win --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.6.1",
+    "electron-builder": "26.18.0"
+  },
+  "build": {
+    "appId": "nl.dealradar.app",
+    "productName": "Deal Radar",
+    "copyright": "Deal Radar",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["main.js", "offline.html", "package.json"],
+    "afterSign": "./build/adhoc-sign.js",
+    "mac": {
+      "category": "public.app-category.shopping",
+      "icon": "build/icon.png",
+      "identity": null,
+      "target": [{ "target": "dmg", "arch": ["universal"] }],
+      "artifactName": "Deal-Radar-mac.${ext}"
+    },
+    "dmg": { "title": "Deal Radar" },
+    "win": {
+      "icon": "build/icon.png",
+      "target": [{ "target": "nsis", "arch": ["x64", "arm64"] }],
+      "artifactName": "Deal-Radar-windows.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Deal Radar"
+    }
+  }
+}

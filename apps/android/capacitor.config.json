@@ -1,0 +1,15 @@
+{
+  "appId": "nl.dealradar.app",
+  "appName": "Deal Radar",
+  "webDir": "www",
+  "backgroundColor": "#0b0e13",
+  "server": {
+    "url": "https://deal-radar-pink-pi.vercel.app/",
+    "cleartext": false,
+    "errorPath": "index.html"
+  },
+  "android": {
+    "appendUserAgent": "DealRadarApp/1.0",
+    "allowMixedContent": false
+  }
+}

@@ -48,7 +48,7 @@ function subscribeDisplayMode(onChange: () => void) {
 }
 const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
 
-/** Install button (Chrome, Edge) and per-platform steps; the visitor's own platform comes first. */
+/** Download buttons for the Mac, Windows and Android apps (the visitor's platform first), iPhone Home Screen steps, and browser install as a fallback. */
 export function InstallSection({ t }: { t: Dictionary }) {
   const d = t.download;
   // Known only in the browser: the server renders the neutral version.
@@ -81,37 +81,58 @@ export function InstallSection({ t }: { t: Dictionary }) {
     if ((await installEvent.userChoice.catch(() => null))?.outcome === "accepted") setInstalled(true);
   };
   const platforms = [...d.platforms].sort((a, b) => Number(b.key === platform) - Number(a.key === platform));
+  const guideKey = guideFor(platform, browser);
+  const guideLabel = d.guideTitle.replace("{browser}", BROWSER_NAME[browser] || d.yourBrowser);
 
   return (
     <section className="sec">
       <div className="wrap">
-        <div className="install-cta rv">
-          {installed ? <p className="install-done"><Icon name="check" size={18} strokeWidth={2.2} />{d.installed}</p> : (
-            <>
-              <button type="button" className="btn btn-primary" onClick={() => void install()} aria-expanded={installEvent ? undefined : guideOpen}>{d.installNow}<Icon name="arrow" size={16} className="arrow" /></button>
-              <a className="btn btn-ghost" href={siteConfig.appPath}>{d.openApp}</a>
-              {installEvent ? <span className="muted small">{d.installHint}</span> : null}
-            </>
-          )}
-        </div>
-        {guideOpen && !installEvent && !installed ? (
-          <div className="box install-guide" ref={guideRef} role="region" aria-label={d.guideTitle.replace("{browser}", BROWSER_NAME[browser] || d.yourBrowser)}>
-            <h2 className="h3">{d.guideTitle.replace("{browser}", BROWSER_NAME[browser] || d.yourBrowser)}</h2>
-            <ol className="install-steps">{d.guides[guideFor(platform, browser)].map((step) => <li key={step}>{step}</li>)}</ol>
-            {guideFor(platform, browser) !== "firefox" ? <a className="btn btn-primary" href={siteConfig.appPath}>{d.openApp}<Icon name="arrow" size={16} className="arrow" /></a> : null}
-          </div>
-        ) : null}
         <div className="install-grid">
-          {platforms.map((item) => (
-            <article className={"box install-card rv" + (item.key === platform ? " on" : "")} key={item.key}>
-              <div className="install-card-head">
-                <span className="pipe-ico"><Icon name={PLATFORM_ICON[item.key as PlatformKey]} size={20} /></span>
-                <h2 className="h3">{item.title}</h2>
-                {item.key === platform ? <span className="install-badge">{d.thisDevice}</span> : null}
-              </div>
-              <ol className="install-steps">{item.steps.map((step) => <li key={step}>{step}</li>)}</ol>
-            </article>
-          ))}
+          {platforms.map((item) => {
+            const key = item.key as PlatformKey;
+            const file = key === "iphone" ? null : d.files[key];
+            return (
+              <article className={"box install-card rv" + (key === platform ? " on" : "")} key={key}>
+                <div className="install-card-head">
+                  <span className="pipe-ico"><Icon name={PLATFORM_ICON[key]} size={20} /></span>
+                  <h2 className="h3">{item.title}</h2>
+                  {key === platform ? <span className="install-badge">{d.thisDevice}</span> : null}
+                </div>
+                {file ? (
+                  <div className="install-file">
+                    <a className="btn btn-primary" href={siteConfig.appDownloadsUrl + file.file} download>{file.label}<Icon name="arrow" size={16} className="arrow" /></a>
+                    <span className="muted small">{file.note}</span>
+                  </div>
+                ) : (
+                  <div className="install-file">
+                    <a className="btn btn-primary" href={siteConfig.appPath}>{d.openApp}<Icon name="arrow" size={16} className="arrow" /></a>
+                  </div>
+                )}
+                <ol className="install-steps">{(key === "iphone" ? item.steps : d.firstRun[key]).map((step) => <li key={step}>{step}</li>)}</ol>
+              </article>
+            );
+          })}
+        </div>
+        <p className="muted small install-why">{d.whyWarning}</p>
+
+        <div className="box install-browser rv">
+          <h2 className="h3">{d.browserTitle}</h2>
+          <p className="muted">{d.browserBody}</p>
+          <div className="install-cta">
+            {installed ? <p className="install-done"><Icon name="check" size={18} strokeWidth={2.2} />{d.installed}</p> : (
+              <>
+                <button type="button" className="btn btn-ghost" onClick={() => void install()} aria-expanded={installEvent ? undefined : guideOpen}>{d.installNow}</button>
+                {installEvent ? <span className="muted small">{d.installHint}</span> : null}
+              </>
+            )}
+          </div>
+          {guideOpen && !installEvent && !installed ? (
+            <div className="install-guide" ref={guideRef} role="region" aria-label={guideLabel}>
+              <h3 className="h3">{guideLabel}</h3>
+              <ol className="install-steps">{d.guides[guideKey].map((step) => <li key={step}>{step}</li>)}</ol>
+              {guideKey !== "firefox" ? <a className="btn btn-primary" href={siteConfig.appPath}>{d.openApp}<Icon name="arrow" size={16} className="arrow" /></a> : null}
+            </div>
+          ) : null}
         </div>
       </div>
     </section>

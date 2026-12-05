@@ -14,6 +14,8 @@ export function InstallPrompt() {
 
   useEffect(() => {
     const inTelegram = Boolean(window.Telegram?.WebApp?.initData);
+    // The Mac, Windows and Android apps (apps/) mark their user agent: they are installed already.
+    if (/DealRadarApp\//.test(navigator.userAgent)) return;
     const installed = window.matchMedia("(display-mode: standalone)").matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
     let dismissed = false;
     try { dismissed = localStorage.getItem(DISMISSED_KEY) === "1"; } catch { /* private mode */ }

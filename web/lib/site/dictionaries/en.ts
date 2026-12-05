@@ -471,8 +471,8 @@ export const en: Dictionary = {
   },
   download: {
     eyebrow: "Download",
-    title: "Deal Radar on your phone and computer",
-    intro: "Deal Radar installs straight from your browser — no App Store and no Telegram needed. You get its own icon and its own window, and the app always updates itself.",
+    title: "Download Deal Radar",
+    intro: "Deal Radar as a real app for Mac, Windows and Android — its own icon and window, no Telegram needed. On iPhone you add it to the Home Screen in a few taps.",
     installNow: "Install Deal Radar",
     installHint: "Your browser supports one-click install.",
     installed: "Deal Radar is already installed on this device.",
@@ -484,6 +484,19 @@ export const en: Dictionary = {
       { key: "mac", title: "Mac", steps: ["Chrome or Edge: click the install icon in the address bar, or choose “Install Deal Radar” in the menu.", "Safari: open the app, then choose File → “Add to Dock”."] },
       { key: "windows", title: "Windows", steps: ["Open the app in Edge or Chrome.", "Click the install icon in the address bar, or menu ⋯ → Apps → “Install Deal Radar”.", "Deal Radar then appears in the Start menu and on the taskbar."] },
     ],
+    files: {
+      mac: { label: "Download for Mac", file: "Deal-Radar-mac.dmg", note: "Apple Silicon and Intel · .dmg" },
+      windows: { label: "Download for Windows", file: "Deal-Radar-windows.exe", note: "Windows 10 and 11 · .exe" },
+      android: { label: "Download for Android", file: "Deal-Radar-android.apk", note: "Android phones and tablets · .apk" },
+    },
+    firstRun: {
+      mac: ["Open Deal-Radar-mac.dmg and drag Deal Radar into Applications.", "Start Deal Radar. macOS says it cannot check the developer — click Done.", "Open System Settings → Privacy & Security, scroll down and click “Open Anyway” next to Deal Radar. From then on it opens like any other app."],
+      windows: ["Run Deal-Radar-windows.exe — it installs in a few seconds and opens.", "If “Windows protected your PC” appears: click “More info” → “Run anyway”.", "Deal Radar is then in the Start menu and on your desktop."],
+      android: ["Download Deal-Radar-android.apk and open it.", "When Android asks, allow your browser to install apps (“Install unknown apps”).", "Tap Install. Deal Radar appears among your apps."],
+    },
+    whyWarning: "The apps are free and not signed with a paid developer certificate, so the system asks for confirmation once.",
+    browserTitle: "Or install from the browser",
+    browserBody: "No download needed: the browser adds Deal Radar as an app with its own icon and window.",
     guideTitle: "Install in {browser}",
     yourBrowser: "your browser",
     guides: {

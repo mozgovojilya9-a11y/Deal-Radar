@@ -469,8 +469,8 @@ export const nl = {
   },
   download: {
     eyebrow: "Downloaden",
-    title: "Deal Radar op je telefoon en computer",
-    intro: "Deal Radar installeer je rechtstreeks vanuit je browser — zonder App Store en zonder Telegram. Je krijgt een eigen icoon en een eigen venster, en de app werkt zichzelf altijd bij.",
+    title: "Deal Radar downloaden",
+    intro: "Deal Radar als echte app voor Mac, Windows en Android — eigen icoon en venster, zonder Telegram. Op iPhone zet je de app in een paar tikken op je beginscherm.",
     installNow: "Deal Radar installeren",
     installHint: "Je browser ondersteunt installeren met één klik.",
     installed: "Deal Radar is al geïnstalleerd op dit apparaat.",
@@ -482,6 +482,19 @@ export const nl = {
       { key: "mac", title: "Mac", steps: ["Chrome of Edge: klik op het installatie-icoon in de adresbalk of kies in het menu „Deal Radar installeren”.", "Safari: open de app en kies in het menu Archief → „Voeg toe aan Dock”."] },
       { key: "windows", title: "Windows", steps: ["Open de app in Edge of Chrome.", "Klik op het installatie-icoon in de adresbalk, of menu ⋯ → Apps → „Deal Radar installeren”.", "Deal Radar staat daarna in het Startmenu en op de taakbalk."] },
     ],
+    files: {
+      mac: { label: "Downloaden voor Mac", file: "Deal-Radar-mac.dmg", note: "Apple Silicon en Intel · .dmg" },
+      windows: { label: "Downloaden voor Windows", file: "Deal-Radar-windows.exe", note: "Windows 10 en 11 · .exe" },
+      android: { label: "Downloaden voor Android", file: "Deal-Radar-android.apk", note: "Android-telefoons en -tablets · .apk" },
+    },
+    firstRun: {
+      mac: ["Open Deal-Radar-mac.dmg en sleep Deal Radar naar Apps.", "Start Deal Radar. macOS meldt dat de ontwikkelaar niet gecontroleerd kan worden — klik op Gereed.", "Open Systeeminstellingen → Privacy en beveiliging, scrol omlaag en klik op „Toch openen” bij Deal Radar. Daarna opent de app zoals elke andere app."],
+      windows: ["Start Deal-Radar-windows.exe — de app installeert in een paar seconden en opent.", "Verschijnt „Uw pc is beveiligd door Windows”: klik op „Meer informatie” → „Toch uitvoeren”.", "Deal Radar staat daarna in het Startmenu en op je bureaublad."],
+      android: ["Download Deal-Radar-android.apk en open het bestand.", "Sta toe dat je browser apps installeert als Android erom vraagt („Onbekende apps installeren”).", "Tik op Installeren. Deal Radar staat daarna bij je apps."],
+    },
+    whyWarning: "De apps zijn gratis en niet ondertekend met een betaald ontwikkelaarscertificaat, daarom vraagt het systeem één keer om bevestiging.",
+    browserTitle: "Of installeer via de browser",
+    browserBody: "Zonder download: de browser voegt Deal Radar toe als app met een eigen icoon en venster.",
     guideTitle: "Installeren in {browser}",
     yourBrowser: "je browser",
     guides: {

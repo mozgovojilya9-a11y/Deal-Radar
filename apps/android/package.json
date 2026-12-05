@@ -1,0 +1,17 @@
+{
+  "name": "deal-radar-android",
+  "version": "1.0.0",
+  "description": "Deal Radar for Android: the Deal Radar app as an installable .apk.",
+  "private": true,
+  "scripts": {
+    "prepare-android": "cap add android && capacitor-assets generate --android --iconBackgroundColor '#a7f36b' --iconBackgroundColorDark '#a7f36b' --splashBackgroundColor '#0b0e13' --splashBackgroundColorDark '#0b0e13' && cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.1.0",
+    "@capacitor/core": "9.1.0"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "4.0.0",
+    "@capacitor/cli": "9.1.0"
+  }
+}

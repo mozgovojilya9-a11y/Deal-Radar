@@ -8,7 +8,7 @@
 type SiteConfig = {
   productName: string; companyName: string; developerName: string; contactEmail: string;
   telegramUrl: string; telegramLabel: string; whatsappUrl: string; phoneNumber: string; phoneDisplay: string;
-  instagramUrl: string; linkedinUrl: string; githubUrl: string; location: string; appPath: string; telegramAppUrl: string;
+  instagramUrl: string; linkedinUrl: string; githubUrl: string; location: string; appPath: string; telegramAppUrl: string; appDownloadsUrl: string;
 };
 
 export const siteConfig: SiteConfig = {
@@ -35,6 +35,8 @@ export const siteConfig: SiteConfig = {
   appPath: "/",
   /** Telegram Mini App entry (BotFather menu button opens the app inside Telegram). */
   telegramAppUrl: "https://t.me/DeealRadarbot",
+  /** GitHub Release "apps" (built by .github/workflows/apps.yml): Deal-Radar-mac.dmg, -windows.exe, -android.apk. */
+  appDownloadsUrl: "https://github.com/mozgovojilya9-a11y/Deal-Radar/releases/download/apps/",
 };
 
 /**
