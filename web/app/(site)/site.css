@@ -372,7 +372,9 @@ a.channel:hover { border-color: var(--line-3); background: var(--surface-2); }
 
 /* Footer */
 .ftr { border-top: 1px solid var(--line); padding: 64px 0 40px; background: var(--bg); }
-.ftr-grid { display: grid; grid-template-columns: 1.4fr repeat(3, 1fr); gap: 40px; }
+.ftr-grid { display: grid; grid-template-columns: 1.3fr repeat(4, 1fr); gap: 40px; }
+.ftr-contacts a { display: inline-flex; align-items: center; gap: 8px; word-break: break-all; }
+.ftr-contacts svg { flex-shrink: 0; color: var(--accent); }
 .ftr-brand p { margin-top: 14px; color: var(--muted); font-size: 14.5px; max-width: 300px; }
 .ftr h2 { color: var(--soft); font-size: 13px; font-weight: 800; letter-spacing: .04em; }
 .ftr ul { display: grid; gap: 10px; margin-top: 16px; }

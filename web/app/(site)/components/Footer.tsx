@@ -2,6 +2,7 @@ import Link from "next/link";
 import { href, type Dictionary, type Locale } from "@/lib/site/i18n";
 import { siteConfig } from "@/site-config";
 import { Icon } from "./Icon";
+import { contactChannels } from "./Pages";
 
 export function Footer({ locale, t }: { locale: Locale; t: Dictionary }) {
   const year = new Date().getFullYear();
@@ -32,6 +33,18 @@ export function Footer({ locale, t }: { locale: Locale; t: Dictionary }) {
               <li><Link href={href(locale, "faq")}>{t.nav.faq}</Link></li>
               <li><Link href={href(locale, "contact")}>{t.nav.contact}</Link></li>
               {siteConfig.telegramUrl && <li><a href={siteConfig.telegramUrl} target="_blank" rel="noopener noreferrer">Telegram</a></li>}
+            </ul>
+          </div>
+          <div>
+            <h2>{t.nav.contact}</h2>
+            <ul className="ftr-contacts">
+              {contactChannels().map((channel) => (
+                <li key={channel.key}>
+                  <a href={channel.href} {...(channel.external ? { target: "_blank", rel: "noopener noreferrer" } : {})}>
+                    <Icon name={channel.icon} size={15} /><span><span className="sr-only">{t.contact.channels[channel.key]}: </span>{channel.value}</span>
+                  </a>
+                </li>
+              ))}
             </ul>
           </div>
           <div>
