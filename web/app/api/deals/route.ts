@@ -3,6 +3,7 @@ import type { CatalogCounts, Deal, DealFeed } from "@/lib/deals";
 import { haversineKm, parseCoordinate } from "@/lib/geo";
 import { dealScore } from "@/lib/score";
 import { catalogMatcher } from "@/lib/catalog-search";
+import { needsAuthCheck } from "@/lib/authenticity";
 import { accessFor, paywallEnabled, requestInitData, telegramUser } from "@/lib/access";
 import { fetchFeed } from "@/lib/feed-source";
 import { hasFullAccess, type Access } from "@/lib/subscription";
@@ -138,9 +139,10 @@ export async function GET(request: NextRequest) {
     const all = valuationReady && Array.isArray(feed.deals)
       // Reserved ("Gereserveerd"), removed or inactive listings are never offered as available deals.
       // Confirmed profit, plus listings the radar could not price yet. A candidate that has a market
-      // value was judged not worth buying and stays hidden, unless the user saved it.
+      // value was judged not worth buying and stays hidden, unless the user saved it or it waits for
+      // an authenticity check (a possible profit that may be a fake).
       ? feed.deals.filter(isDeal).filter((deal) => deal.active !== false && deal.reserved !== true && isRecent(deal)
-        && (deal.status === "strong" || deal.status === "good" || (deal.status === "candidate" && (deal.market_value == null || deal.needs_confirmation === true || params.has("ids")))))
+        && (deal.status === "strong" || deal.status === "good" || (deal.status === "candidate" && (deal.market_value == null || deal.needs_confirmation === true || needsAuthCheck(deal) || params.has("ids")))))
       : [];
 
     const lat = parseCoordinate(params.get("lat"), -90, 90);

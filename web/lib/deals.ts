@@ -1,3 +1,5 @@
+import type { Authenticity } from "./authenticity";
+
 export type DealStatus = "strong" | "good" | "candidate" | "reserved";
 
 export type Deal = {
@@ -58,6 +60,10 @@ export type Deal = {
   price_history?: Array<{ price: number; at: string }>;
   /** Latest status changes (candidate → good → …), oldest first. */
   status_history?: Array<{ status: string; reason: string; at: string }>;
+  /** Scanner's authenticity check of a would-be deal; "check" keeps it out of the deals and alerts. */
+  authenticity?: Authenticity | null;
+  seller_id?: string | null;
+  delivery?: string | null;
   /** Distance from the user's location, computed by /api/deals. */
   user_distance_km?: number | null;
   evaluation_reason?: string | null;

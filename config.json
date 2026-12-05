@@ -6,6 +6,19 @@
   "min_samples": 8,
   "market_days": 21,
   "max_age_hours": 720,
+  "authenticity": {
+    "enabled": true,
+    "ai_review": true,
+    "ai_max_per_run": 6,
+    "ai_images": 3,
+    "ai_block_risk": 0.5,
+    "seller_similar_listings": 3,
+    "profiles": {
+      "high": {"price_ratio": 0.65, "require_ai": true},
+      "medium": {"price_ratio": 0.55},
+      "low": {"price_ratio": 0.45}
+    }
+  },
   "queries": [
     {
       "key": "ps5",
@@ -56,6 +69,7 @@
     },
     {
       "key": "airpods-max",
+      "counterfeit_risk": "high",
       "label": "AirPods Max 2",
       "query": "airpods max",
       "include_any": [
@@ -82,6 +96,7 @@
     },
     {
       "key": "rayban",
+      "counterfeit_risk": "medium",
       "label": "Ray-Ban Meta Wayfarer Gen 2+",
       "query": "ray-ban meta wayfarer",
       "include_any": [
@@ -129,6 +144,7 @@
     },
     {
       "key": "watch-diesel",
+      "counterfeit_risk": "medium",
       "label": "Часы Diesel",
       "query": "diesel horloge",
       "include_any": [
@@ -160,6 +176,7 @@
     },
     {
       "key": "watch-boss",
+      "counterfeit_risk": "medium",
       "label": "Часы Hugo Boss",
       "query": "hugo boss horloge",
       "include_any": [
@@ -193,6 +210,7 @@
     },
     {
       "key": "watch-tommy",
+      "counterfeit_risk": "medium",
       "label": "Часы Tommy Hilfiger",
       "query": "tommy hilfiger horloge",
       "include_any": [
@@ -224,6 +242,7 @@
     },
     {
       "key": "watch-tissot",
+      "counterfeit_risk": "medium",
       "label": "Часы Tissot",
       "query": "tissot horloge",
       "include_any": [
@@ -243,6 +262,7 @@
     },
     {
       "key": "bag-northface",
+      "counterfeit_risk": "medium",
       "label": "Рюкзак The North Face",
       "query": "the north face rugzak",
       "include_any": [
@@ -489,6 +509,7 @@
     {"key": "drones", "label": "Дроны DJI", "query": "dji drone", "include_any": ["dji"], "exclude": ["propeller", "propellers", "propeller guard", "accu", "battery", "batterij", "charger", "lader", "kabel", "case", "hoesje", "tas", "bag", "gimbal", "onderdelen", "onderdeel", "defect", "kapot", "reparatie", "sticker"], "group_type": "model_required", "group_regex": "\\b(?:mini\\s*4k|mini\\s*[2345](?:\\s*pro)?|flip|mavic\\s*(?:2|3|4)(?:\\s*(?:pro|max|classic))?|air\\s*[23](?:\\s*s)?|avata\\s*[12]|neo|fpv)\\b", "strict_group": true, "min_price": 100, "threshold": 0.28, "good_threshold": 0.19, "min_profit_eur": 90, "min_roi": 0.25, "ai_discovery": true, "ai_review_max_per_query": 6, "search_variants": ["dji drone", "dji mini", "dji mavic", "dji air 3", "dji avata"], "variant_pages": 1, "require_regex": "(?=.*\\bdji\\b)(?=.*\\b(?:mini\\s*4k|mini\\s*[2345](?:\\s*pro)?|flip|mavic\\s*(?:2|3|4)(?:\\s*(?:pro|max|classic))?|air\\s*[23](?:\\s*s)?|avata\\s*[12]|neo|fpv)\\b)"},
     {
       "key": "bag-michael-kors",
+      "counterfeit_risk": "medium",
       "label": "Сумки Michael Kors",
       "query": "michael kors tas",
       "include_any": [
@@ -521,6 +542,7 @@
     },
     {
       "key": "backpack-michael-kors",
+      "counterfeit_risk": "medium",
       "label": "Рюкзаки Michael Kors",
       "query": "michael kors rugzak",
       "include_any": [
@@ -583,6 +605,7 @@
     },
     {
       "key": "headphones-sony",
+      "counterfeit_risk": "medium",
       "label": "Наушники Sony",
       "query": "sony koptelefoon",
       "include_any": [
@@ -948,6 +971,7 @@
     },
     {
       "key": "apple-watch",
+      "counterfeit_risk": "high",
       "label": "Apple Watch",
       "query": "apple watch",
       "search_variants": [
@@ -1034,6 +1058,7 @@
     },
     {
       "key": "dyson",
+      "counterfeit_risk": "high",
       "label": "Dyson",
       "query": "dyson",
       "search_variants": [
@@ -1074,7 +1099,7 @@
       "min_profit_eur": 50,
       "min_roi": 0.22
     },
-    {"key": "speaker-jbl", "label": "Колонки JBL", "min_deal_profit": 25, "query": "jbl speaker", "search_variants": ["jbl speaker", "jbl charge", "jbl flip", "jbl xtreme", "jbl boombox", "jbl partybox"], "variant_pages": 1, "include_any": ["jbl"], "require_regex": "(?=.*\\bjbl\\b)(?=.*\\b(?:charge\\s*[3-6]|flip\\s*[4-7]|xtreme\\s*[2-4]|boombox\\s*[1-4]|partybox\\s*(?:\\d{2,4}|on[- ]the[- ]go|stage\\s*\\d+|encore(?:\\s*essential)?)|go\\s*[34]|clip\\s*[4-5]|pulse\\s*[4-6])\\b)", "exclude": ["hoes", "hoesje", "case", "cover", "tas", "draagtas", "beschermhoes", "kabel", "oplader", "lader", "adapter", "standaard", "houder", "onderdelen", "onderdeel", "defect", "kapot", "reparatie", "accu", "batterij", "koptelefoon", "headphones", "oordopjes", "earbuds"], "group_regex": "\\b(?:charge\\s*[3-6]|flip\\s*[4-7]|xtreme\\s*[2-4]|boombox\\s*[1-4]|partybox\\s*(?:\\d{2,4}|on[- ]the[- ]go|stage\\s*\\d+|encore(?:\\s*essential)?)|go\\s*[34]|clip\\s*[4-5]|pulse\\s*[4-6])\\b", "group_type": "model_required", "strict_group": true, "min_price": 40, "threshold": 0.25, "good_threshold": 0.17, "min_profit_eur": 25, "min_roi": 0.2, "search_price_sorted": true}
+    {"key": "speaker-jbl", "counterfeit_risk": "medium", "label": "Колонки JBL", "min_deal_profit": 25, "query": "jbl speaker", "search_variants": ["jbl speaker", "jbl charge", "jbl flip", "jbl xtreme", "jbl boombox", "jbl partybox"], "variant_pages": 1, "include_any": ["jbl"], "require_regex": "(?=.*\\bjbl\\b)(?=.*\\b(?:charge\\s*[3-6]|flip\\s*[4-7]|xtreme\\s*[2-4]|boombox\\s*[1-4]|partybox\\s*(?:\\d{2,4}|on[- ]the[- ]go|stage\\s*\\d+|encore(?:\\s*essential)?)|go\\s*[34]|clip\\s*[4-5]|pulse\\s*[4-6])\\b)", "exclude": ["hoes", "hoesje", "case", "cover", "tas", "draagtas", "beschermhoes", "kabel", "oplader", "lader", "adapter", "standaard", "houder", "onderdelen", "onderdeel", "defect", "kapot", "reparatie", "accu", "batterij", "koptelefoon", "headphones", "oordopjes", "earbuds"], "group_regex": "\\b(?:charge\\s*[3-6]|flip\\s*[4-7]|xtreme\\s*[2-4]|boombox\\s*[1-4]|partybox\\s*(?:\\d{2,4}|on[- ]the[- ]go|stage\\s*\\d+|encore(?:\\s*essential)?)|go\\s*[34]|clip\\s*[4-5]|pulse\\s*[4-6])\\b", "group_type": "model_required", "strict_group": true, "min_price": 40, "threshold": 0.25, "good_threshold": 0.17, "min_profit_eur": 25, "min_roi": 0.2, "search_price_sorted": true}
   ],
   "candidate_min_samples": 3,
   "profitability": {

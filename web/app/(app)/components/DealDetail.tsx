@@ -6,6 +6,8 @@ import { sellerMessage } from "@/lib/purchases";
 import type { Deal } from "@/lib/deals";
 import { distanceOf } from "./DealCard";
 import { ProductAdvisor } from "./ProductAdvisor";
+import { AuthenticityBox } from "./AuthenticityBox";
+import { needsAuthCheck } from "@/lib/authenticity";
 import { SCORE_MAX, type ScoreParts } from "@/lib/score";
 import { pricePosition, profitAt, profitSteps } from "@/lib/detail";
 import { CONFIDENCE_LABEL, STATUS_LABEL, ScoreRing, ageLabel, dateLabel, euro, pct } from "./ui";
@@ -91,6 +93,7 @@ export function DealDetail({ deal: initial, saved, bought, onSave, onClose, onHi
   }, [onClose]);
 
   const status = deal.status || "candidate";
+  const held = needsAuthCheck(deal);
   const distance = distanceOf(deal);
   // Only independent sources are evidence; legacy Marktplaats comparables are not shown as such.
   const sources = (deal.market_sources || []).filter((source) => /^https:\/\//.test(source.url) && !/marktplaats\.nl|2dehands\.be/.test(source.url));
@@ -117,7 +120,7 @@ export function DealDetail({ deal: initial, saved, bought, onSave, onClose, onHi
             : <span>✦</span>}
         </div>
         <div className="detail-body">
-          <div className="eyebrow">{deal.category_label} · {STATUS_LABEL[status]}</div>
+          <div className="eyebrow">{deal.category_label} · {held ? "Проверить подлинность" : STATUS_LABEL[status]}</div>
           <h2>{deal.title}</h2>
           <div className="detail-price">
             <strong>{euro(deal.price, true)}</strong>
@@ -132,9 +135,11 @@ export function DealDetail({ deal: initial, saved, bought, onSave, onClose, onHi
           ) : null}
 
           <div className="why-box">
-            <b>{status === "candidate" ? "Почему на проверке" : "Почему выгодно"}</b>
+            <b>{held ? "Если это оригинал — выгодно, но" : status === "candidate" ? "Почему на проверке" : "Почему выгодно"}</b>
             <p>{why}</p>
           </div>
+
+          <AuthenticityBox deal={deal} />
 
           {deal.deal_score != null && deal.score_parts ? (
             <details className="score-box" open={status !== "candidate"}>
@@ -153,7 +158,7 @@ export function DealDetail({ deal: initial, saved, bought, onSave, onClose, onHi
             </details>
           ) : null}
 
-          {status !== "candidate" && deal.max_offer_price ? (
+          {(status !== "candidate" || held) && deal.max_offer_price ? (
             <div className="offer-box">
               <b>Как торговаться</b>
               <div className="offer-steps">

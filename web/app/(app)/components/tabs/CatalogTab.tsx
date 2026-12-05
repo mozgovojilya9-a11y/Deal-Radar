@@ -6,10 +6,11 @@ import { categoryLabel, groupOf } from "@/lib/categories";
 import { catalogMatcher } from "@/lib/catalog-search";
 import { HISTORY_KEY, SAVED_KEY, addSavedSearch, isSaved, loadJson, readHistory, readSavedSearches, rememberQuery, removeSavedSearch, storeJson, type SavedSearch } from "@/lib/saved-searches";
 import { DEFAULT_SETTINGS, type SearchSettings } from "@/lib/settings";
+import { needsAuthCheck } from "@/lib/authenticity";
 import { DealGrid } from "../DealGrid";
 import { Icon, ageLabel, euro } from "../ui";
 
-export type Tier = "all" | "strong" | "good" | "candidate";
+export type Tier = "all" | "strong" | "good" | "verify" | "candidate";
 export type Sort = "profit" | "score" | "distance" | "discount" | "newest" | "price";
 export const SORTS: Array<[Sort, string]> = [["profit", "По прибыли"], ["score", "По баллу сделки"], ["distance", "Ближе ко мне"], ["discount", "По скидке"], ["newest", "Сначала новые"], ["price", "Сначала дешевле"]];
 
@@ -42,7 +43,8 @@ export function CatalogTab({ deals, counts, scannedAt, lastLoaded, loading, refr
   const byTier = useMemo(() => ({
     strong: visible.filter((deal) => deal.status === "strong"),
     good: visible.filter((deal) => deal.status === "good"),
-    candidate: visible.filter((deal) => deal.status === "candidate"),
+    verify: visible.filter(needsAuthCheck),
+    candidate: visible.filter((deal) => deal.status === "candidate" && !needsAuthCheck(deal)),
   }), [visible]);
   /** Profitable listings each saved search finds right now. */
   const savedCounts = useMemo(() => {
@@ -146,7 +148,8 @@ export function CatalogTab({ deals, counts, scannedAt, lastLoaded, loading, refr
       ) : null}
 
       <div className="seg" role="tablist" aria-label="Тип предложений">
-        {([["all", "Выгодные", byTier.strong.length + byTier.good.length], ["strong", "Best", byTier.strong.length], ["good", "Good", byTier.good.length], ["candidate", "Ждут оценки", byTier.candidate.length]] as const).map(([key, name, count]) => (
+        {([["all", "Выгодные", byTier.strong.length + byTier.good.length], ["strong", "Best", byTier.strong.length], ["good", "Good", byTier.good.length], ["verify", "⚠ Подлинность", byTier.verify.length], ["candidate", "Ждут оценки", byTier.candidate.length]] as const)
+          .filter(([key, , count]) => key !== "verify" || count > 0 || tier === "verify").map(([key, name, count]) => (
           <button type="button" role="tab" aria-selected={tier === key} key={key} className={tier === key ? "on" : ""} onClick={() => onFilters({ tier: key })}>{name}<b>{count}</b></button>
         ))}
       </div>
@@ -165,6 +168,7 @@ export function CatalogTab({ deals, counts, scannedAt, lastLoaded, loading, refr
           {byTier.strong.length ? <section className="deal-tier strong-tier"><div className="tier-heading"><h3>Best deals<span>{byTier.strong.length}</span></h3><p>Высокая уверенность: независимые цены с ≥2 площадок, прибыль после всех расходов</p></div>{grid(byTier.strong)}</section> : null}
           {byTier.good.length ? <section className="deal-tier good-tier"><div className="tier-heading"><h3>Good deals<span>{byTier.good.length}</span></h3><p>Подтверждённая прибыль, уверенность средняя или запас меньше</p></div>{grid(byTier.good)}</section> : null}
           {!byTier.strong.length && !byTier.good.length ? <p className="tier-empty">Подтверждённо выгодных предложений сейчас нет. Объявления без рыночной цены — во вкладке «Ждут оценки».</p> : null}
+          {byTier.verify.length ? <section className="deal-tier auth-tier"><div className="tier-heading"><h3>⚠ Проверить подлинность<span>{byTier.verify.length}</span></h3><p>Выгодно, только если это оригинал: цена подозрительно низкая или есть признаки подделки. Без уведомлений — проверь товар сам.</p></div>{grid(byTier.verify)}</section> : null}
         </div>
       )}
     </section>

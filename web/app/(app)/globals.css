@@ -724,3 +724,25 @@ button.kpi:hover { border-color: var(--line-2); transform: translateY(-1px); }
 .trial-banner b { color: var(--accent); white-space: nowrap; }
 .locked-kpis { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
 @media (max-width: 480px) { .plan-grid { grid-template-columns: 1fr; } .locked-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Authenticity: possible fakes are shown apart from deals, with what to check before paying. */
+.auth-card { border-color: var(--danger-line); }
+.auth-pill { position: absolute; left: 10px; bottom: 10px; padding: 2px 8px; border-radius: 99px; background: var(--danger); color: #fff; font-size: 11px; font-weight: 800; }
+.deal-status.auth { color: var(--danger); }
+.auth-line { margin-top: 6px; color: var(--danger); font-size: 12.5px; line-height: 1.35; }
+.auth-line.ok { color: var(--good); }
+.auth-tier .tier-heading h3 { color: var(--danger); }
+.auth-note { display: block; width: 100%; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--danger-line); border-radius: var(--r-m); background: var(--surface); color: var(--danger); font-weight: 700; font-size: 13.5px; text-align: left; }
+.auth-box { margin: 14px 0; padding: 12px 14px; border-radius: var(--r-m); border: 1px solid var(--line-2); background: var(--surface-2); }
+.auth-box.held { border-color: var(--danger-line); }
+.auth-box > b { display: block; margin-bottom: 6px; }
+.auth-box.held > b { color: var(--danger); }
+.auth-box p { font-size: 13.5px; line-height: 1.45; color: var(--soft); }
+.auth-box ul, .auth-box ol { display: grid; gap: 5px; margin: 8px 0 0; padding-left: 18px; font-size: 13.5px; line-height: 1.4; }
+.auth-ai { margin-top: 10px; font-size: 13.5px; }
+.auth-ai small { display: block; margin-top: 8px; color: var(--muted); font-weight: 700; }
+.auth-ai .ai-likely_fake { color: var(--danger); } .auth-ai .ai-uncertain { color: var(--warn); } .auth-ai .ai-likely_genuine { color: var(--good); }
+.auth-seller { margin-top: 8px; }
+.auth-checklist { margin-top: 10px; }
+.auth-checklist summary { cursor: pointer; font-weight: 700; font-size: 13.5px; }
+@media (max-width: 560px) { .auth-pill { bottom: auto; top: 36px; left: 6px; } }

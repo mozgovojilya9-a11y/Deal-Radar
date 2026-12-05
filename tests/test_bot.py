@@ -601,7 +601,8 @@ class ScannerTests(unittest.TestCase):
         now = datetime.now(timezone.utc).isoformat()
         # Marktplaats is full of listings at 600, but independent shops/platforms say 350-400.
         marktplaats = [listing(f"mp-{i}", 600, now, title="PS5 console") for i in range(8)]
-        target = listing("external-deal", 150, now, title="PS5 console")
+        # 180 of 375 (48%): cheap enough to profit, not so cheap that it needs an authenticity check.
+        target = listing("external-deal", 180, now, title="PS5 console")
         self.external.set(used=[350, 360, 370, 380, 390, 400])
         self.assertTrue(self.run_scan(marktplaats + [target]))
         result = next(item for item in bot.load_feed()["deals"] if item["listing_id"] == "external-deal")
@@ -613,6 +614,25 @@ class ScannerTests(unittest.TestCase):
         self.assertTrue(result["market_sources"])
         self.assertFalse(any("marktplaats.nl" in source["url"] or "2dehands" in source["url"] for source in result["market_sources"]))
         self.assertTrue(result["market_checked_at"])
+
+    def test_often_faked_product_is_held_for_an_authenticity_check(self):
+        now = datetime.now(timezone.utc).isoformat()
+        self.external.set(used=[350, 360, 370, 380, 390, 400])
+        faked = json.loads(json.dumps(CFG))
+        for query in faked["queries"]:
+            query["counterfeit_risk"] = "high"
+        db = bot.open_db()
+        try:
+            with mock.patch.object(bot, "fetch_query", return_value=[listing("maybe-fake", 180, now, title="PS5 console")]), \
+                 mock.patch.object(bot, "get_web_market_reference", return_value={"sources": [], "rationale": ""}):
+                self.assertTrue(bot.run_once(faked, db))
+        finally:
+            db.close()
+        result = next(item for item in bot.load_feed()["deals"] if item["listing_id"] == "maybe-fake")
+        self.assertEqual(result["status"], "candidate")
+        self.assertEqual(result["authenticity"]["verdict"], "check")
+        self.assertIsNotNone(result["estimated_profit"])  # the possible profit is still shown
+        self.assertTrue(result["evaluation_reason"].startswith("Проверь подлинность"))
 
     def test_without_independent_prices_marktplaats_is_not_used_as_fallback(self):
         now = datetime.now(timezone.utc).isoformat()

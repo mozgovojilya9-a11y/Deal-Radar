@@ -2,6 +2,7 @@
 
 import type { Deal } from "@/lib/deals";
 import { CONFIDENCE_LABEL, STATUS_LABEL, ScoreRing, dateLabel, euro } from "./ui";
+import { needsAuthCheck } from "@/lib/authenticity";
 
 export function distanceOf(deal: Deal): number | null {
   if (deal.user_distance_km != null) return deal.user_distance_km;
@@ -11,6 +12,8 @@ export function distanceOf(deal: Deal): number | null {
 export function DealCard({ deal, saved, isNew, onSave, onOpen }: { deal: Deal; saved: boolean; isNew?: boolean; onSave: () => void; onOpen: () => void }) {
   const status = deal.status || "candidate";
   const candidate = status === "candidate";
+  const held = needsAuthCheck(deal);
+  const photoChecked = !candidate && deal.authenticity?.ai && deal.authenticity.verdict === "ok";
   const discount = deal.discount == null ? null : Math.max(0, Math.round(Number(deal.discount) * 100));
   const distance = distanceOf(deal);
   const drop = deal.price_dropped_at && deal.previous_price != null && deal.previous_price > deal.price ? deal.previous_price - deal.price : null;
@@ -19,7 +22,7 @@ export function DealCard({ deal, saved, isNew, onSave, onOpen }: { deal: Deal; s
     ? deal.external_sources + " незав. источн. · " + (CONFIDENCE_LABEL[deal.market_confidence || "none"] || "—")
     : "независимая оценка в очереди";
   return (
-    <article className={"deal-card" + (candidate ? " candidate-card" : status === "good" ? " good-card" : "")}>
+    <article className={"deal-card" + (held ? " auth-card" : candidate ? " candidate-card" : status === "good" ? " good-card" : "")}>
       <button className="image-button" onClick={onOpen} aria-label={"Открыть " + deal.title}>
         <div className="deal-image">
           {deal.image_url
@@ -29,13 +32,14 @@ export function DealCard({ deal, saved, isNew, onSave, onOpen }: { deal: Deal; s
           <span className={"discount-pill" + (candidate ? " candidate-pill" : status === "good" ? " good-pill" : "")}>
             {discount === null ? "Проверка" : (candidate ? "≈ −" : "−") + discount + "%"}
           </span>
+          {held ? <span className="auth-pill">⚠ возможна подделка</span> : null}
           {isNew ? <span className="fresh-pill">новое</span> : drop ? <span className="fresh-pill drop-pill">↓ {euro(drop)}</span> : deal.status_changed && !candidate ? <span className="fresh-pill">повышен</span> : null}
         </div>
       </button>
       <div className="deal-content">
         <div className="deal-meta"><span>{deal.category_label}</span><span>{dateLabel(deal.posted_at || deal.first_detected_at || deal.detected_at)}</span></div>
         <div className="status-row">
-          <div className={"deal-status " + status}>{STATUS_LABEL[status]}{deal.price_type === "MIN_BID" ? " · bieden" : ""}</div>
+          <div className={"deal-status " + (held ? "auth" : status)}>{held ? "Проверить подлинность" : STATUS_LABEL[status]}{deal.price_type === "MIN_BID" ? " · bieden" : ""}</div>
           {!candidate && deal.deal_score != null ? <ScoreRing score={deal.deal_score} /> : null}
         </div>
         <button className="deal-title" onClick={onOpen}>{deal.title}</button>
@@ -47,10 +51,12 @@ export function DealCard({ deal, saved, isNew, onSave, onOpen }: { deal: Deal; s
         </div>
         {deal.estimated_profit != null ? (
           <div className={"saving-line" + (candidate ? " preliminary-saving" : "")}>
-            <span>{candidate ? "Предварительно" : "Прибыль после расходов"}</span>
+            <span>{held ? "Если оригинал" : candidate ? "Предварительно" : "Прибыль после расходов"}</span>
             <strong>{euro(deal.estimated_profit)}{deal.profit_roi != null ? <em>ROI {Math.round(deal.profit_roi * 100)}%</em> : null}</strong>
           </div>
         ) : <p className="candidate-explanation">{deal.evaluation_reason || "Недостаточно сопоставимых цен."}</p>}
+        {held && deal.authenticity?.reasons[0] ? <p className="auth-line">⚠ {deal.authenticity.reasons[0]}</p> : null}
+        {photoChecked ? <p className="auth-line ok">✓ Фото проверены ИИ на подделку</p> : null}
         {!candidate && deal.max_offer_price ? <p className="offer-line">Торг: начни с {euro(deal.opening_offer_price)}, максимум {euro(deal.max_offer_price)}</p> : null}
         <div className="evidence-line" title="Независимые источники рыночной цены и уверенность оценки">
           <span className={"confidence-badge c-" + confidence.toLowerCase()}>{confidence}</span>{evidence}

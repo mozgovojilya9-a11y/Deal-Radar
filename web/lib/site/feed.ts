@@ -3,6 +3,7 @@ import type { Deal, ScannerStats } from "@/lib/deals";
 
 import { fetchFeed } from "@/lib/feed-source";
 import { paywallEnabled } from "@/lib/access";
+import { needsAuthCheck } from "@/lib/authenticity";
 
 /** Showcase deals on the public website are at least this old when the paywall is on. */
 const PUBLIC_DELAY_MS = 48 * 60 * 60 * 1000;
@@ -126,9 +127,10 @@ async function loadSiteFeed(limit: number): Promise<SiteFeed> {
     if (feed.valuationVersion !== 2 || !Array.isArray(feed.deals)) return EMPTY_FEED;
     const showcaseDelay = paywallEnabled() ? PUBLIC_DELAY_MS : 0;
 
-    // Same availability rules as /api/deals: never show reserved or inactive listings.
+    // Same availability rules as /api/deals: never show reserved or inactive listings. A possible fake
+    // (waiting for an authenticity check) is never shown on the public site.
     const active = feed.deals.filter(valid).filter((deal) => deal.active !== false && deal.reserved !== true && recent(deal)
-      && (deal.status === "strong" || deal.status === "good" || deal.status === "candidate"));
+      && !needsAuthCheck(deal) && (deal.status === "strong" || deal.status === "good" || deal.status === "candidate"));
 
     const byStatus = { strong: 0, good: 0, candidate: 0 };
     const byCategory: Record<string, number> = {};

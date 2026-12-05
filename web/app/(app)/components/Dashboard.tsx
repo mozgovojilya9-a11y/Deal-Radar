@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api-client";
 import type { Deal, RunRecord, ScannerStats } from "@/lib/deals";
 import { DealCard } from "./DealCard";
+import { needsAuthCheck } from "@/lib/authenticity";
+import type { Tier } from "./tabs/CatalogTab";
 import { RadarScope } from "./RadarScope";
 import { LineChart } from "./charts";
 import { ageLabel, euro } from "./ui";
@@ -19,7 +21,7 @@ export function Dashboard({ deals, stats, scannedAt, lastLoaded, saved, onSave, 
   saved: string[];
   onSave: (id: string) => void;
   onOpen: (deal: Deal) => void;
-  onShowAll: (tier: "strong" | "good" | "candidate" | "all") => void;
+  onShowAll: (tier: Tier) => void;
   onShowDrops: () => void;
 }) {
   const [runs, setRuns] = useState<RunRecord[]>([]);
@@ -28,7 +30,8 @@ export function Dashboard({ deals, stats, scannedAt, lastLoaded, saved, onSave, 
   }, []);
   const profitable = deals.filter((deal) => deal.status === "strong" || deal.status === "good");
   const best = profitable.filter((deal) => deal.status === "strong");
-  const waiting = deals.length - profitable.length;
+  const held = deals.filter(needsAuthCheck).length;
+  const waiting = deals.length - profitable.length - held;
   const drops = profitable.filter((deal) => deal.price_dropped_at);
   const profit = profitable.reduce((sum, deal) => sum + (Number(deal.estimated_profit) || 0), 0);
   const top = [...profitable].sort((a, b) => (b.deal_score ?? 0) - (a.deal_score ?? 0) || (b.estimated_profit ?? 0) - (a.estimated_profit ?? 0)).slice(0, 6);
@@ -57,6 +60,8 @@ export function Dashboard({ deals, stats, scannedAt, lastLoaded, saved, onSave, 
         <button type="button" className="kpi drop" onClick={onShowDrops} disabled={!drops.length}><span>Цена снижена</span><strong>{fmt(drops.length)}</strong></button>
         <button type="button" className="kpi watch" onClick={() => onShowAll("candidate")}><span>Ждут оценки</span><strong>{fmt(waiting)}</strong></button>
       </div>
+
+      {held ? <button type="button" className="auth-note" onClick={() => onShowAll("verify")}>⚠ {fmt(held)} {held === 1 ? "находка ждёт" : "находок ждут"} проверки подлинности — выгодно, только если это оригинал →</button> : null}
 
       <div className="block-head"><h3>Лучшие сейчас</h3><button type="button" className="link-button" onClick={() => onShowAll("all")}>Весь каталог →</button></div>
       {top.length ? (
