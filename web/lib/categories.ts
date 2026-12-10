@@ -6,6 +6,7 @@ export const CATEGORY_GROUPS = [
 ] as const;
 
 export const CATEGORIES: Category[] = [
+  { key: "iphone-17", label: "iPhone 17 / Air", group: "Телефоны и планшеты" },
   { key: "iphone-16", label: "iPhone 16", group: "Телефоны и планшеты" },
   { key: "iphone-15", label: "iPhone 15", group: "Телефоны и планшеты" },
   { key: "iphone-14", label: "iPhone 14", group: "Телефоны и планшеты" },

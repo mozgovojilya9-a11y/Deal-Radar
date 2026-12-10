@@ -305,7 +305,13 @@ export function computeValuation(offers: MarketOffer[], segments: Record<Segment
   const independentDomains = new Set(offers.map((offer) => offer.domain)).size;
   let confidence: MarketValuation["confidence"] = "none";
   let reason = "";
-  if (prices.length >= 6 && domains.size >= 2 && (spread === null || spread <= 0.6)) {
+  // Too few offers for a spread: when the cheapest and the dearest differ more than twofold, they are
+  // different sets or models (a kit with another device next to the product alone), not one market.
+  const mixedFew = prices.length >= 3 && prices.length < 6 && prices[prices.length - 1] > 2 * prices[0];
+  if (mixedFew) {
+    confidence = "low";
+    reason = `${prices.length} б/у предложения слишком разные по цене (€${Math.round(prices[0])}–€${Math.round(prices[prices.length - 1])}) — похоже, это разные комплекты или модели`;
+  } else if (prices.length >= 6 && domains.size >= 2 && (spread === null || spread <= 0.6)) {
     confidence = "high";
     reason = `медиана ${prices.length} независимых б/у предложений с ${domains.size} площадок`;
   } else if (prices.length >= 3) {
@@ -319,7 +325,7 @@ export function computeValuation(offers: MarketOffer[], segments: Record<Segment
       ? "найдены только цены новых/восстановленных товаров — б/у рынок вне Marktplaats не подтверждён"
       : "внешний поиск не дал достоверных цен для этой модели";
   }
-  let marketValue = prices.length >= 3 ? median : null;
+  let marketValue = prices.length >= 3 && !mixedFew ? median : null;
   let conservativeValue = prices.length >= 8 ? q1 : marketValue;
   // Nobody pays more for a used unit than for a new one in a shop: a used median at or above the
   // new price means mixed-up variants or optimistic asking prices. Needs a solid new price

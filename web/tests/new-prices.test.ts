@@ -28,6 +28,17 @@ test("one shop offer is not enough to cap, the brand's own shop is", () => {
   assert.equal(valuation([560, 580, 600, 600, 620, 640], [offer(569, "new", "steampowered.com", true)]).marketValue, Math.round(569 * NEW_PRICE_CAP * 100) / 100);
 });
 
+test("a few offers that disagree more than twofold are not one market", () => {
+  // DJI Mic Mini 2: one set on its own at €160, two kits with an Osmo Action at €500+.
+  const mixed = valuation([160, 500, 520], []);
+  assert.equal(mixed.marketValue, null);
+  assert.equal(mixed.confidence, "low");
+  assert.match(mixed.reason, /разн/);
+  assert.equal(valuation([300, 320, 500], []).marketValue, 320);
+  // Six or more offers have their own spread check.
+  assert.equal(valuation([160, 480, 500, 500, 510, 520], []).marketValue, 500);
+});
+
 test("a normal used value below the new price is unchanged", () => {
   assert.equal(valuation([380, 400, 410, 420, 430, 450], [offer(569, "new", "coolblue.nl"), offer(579, "new", "bcc.nl")]).marketValue, 415);
 });

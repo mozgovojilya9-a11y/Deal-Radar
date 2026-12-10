@@ -70,7 +70,7 @@ export const FOCUS_KEYS: Record<string, string[]> = {
   drones: ["drones"],
   bags: ["bag-michael-kors", "backpack-michael-kors", "bag-northface"],
   microphones: ["microphone-dji"],
-  electronics: ["iphone-16", "iphone-15", "iphone-14", "iphone-13", "iphone-12", "galaxy-s", "ipad", "macbook", "ssd-samsung", "ssd-sandisk", "steam-deck", "switch", "vr-meta-quest", "apple-watch", "watch-garmin", "speaker-jbl", "dyson"],
+  electronics: ["iphone-17", "iphone-16", "iphone-15", "iphone-14", "iphone-13", "iphone-12", "galaxy-s", "ipad", "macbook", "ssd-samsung", "ssd-sandisk", "steam-deck", "switch", "vr-meta-quest", "apple-watch", "watch-garmin", "speaker-jbl", "dyson"],
 };
 
 export const TOTAL_SEARCHES = CATEGORIES.length;

@@ -301,6 +301,46 @@
       "min_profit_eur": 35
     },
     {
+      "key": "iphone-17",
+      "label": "iPhone 17 / Air",
+      "query": "iphone 17",
+      "search_variants": [
+        "iphone 17 pro max",
+        "iphone 17 pro",
+        "iphone air"
+      ],
+      "variant_pages": 1,
+      "include_any": [
+        "iphone 17",
+        "iphone17",
+        "iphone air"
+      ],
+      "exclude": [
+        "hoesje",
+        "case",
+        "cover",
+        "screenprotector",
+        "glas",
+        "lader",
+        "kabel",
+        "onderdelen",
+        "behuizing"
+      ],
+      "min_price": 400,
+      "threshold": 0.25,
+      "group_regex": "\\b(pro ?max|pro|air|256 ?gb|512 ?gb|1 ?tb|2 ?tb)\\b",
+      "exclude_regex": [
+        "^(?:scherm|display|lcd|oled|touchscreen|sensor\\s*flex|camera|batterij|accu|speaker|luidspreker|onderdeel(?:en)?|service\\s*pack|repair|reparatie)\\b",
+        "\\b(?:service\\s*pack|sensor\\s*flex|pulled|vervangingsscherm|replacement\\s*part|losse?\\s+scherm|voor\\s+onderdelen)\\b"
+      ],
+      "min_profit_eur": 60,
+      "min_roi": 0.2,
+      "group_type": "model_required",
+      "strict_group": true,
+      "ai_discovery": true,
+      "ai_review_max_per_query": 6
+    },
+    {
       "key": "iphone-16",
       "label": "iPhone 16",
       "query": "iphone 16",
@@ -723,13 +763,13 @@
     {
       "key": "galaxy-s",
       "label": "Samsung Galaxy S",
-      "query": "samsung galaxy s24",
+      "query": "samsung galaxy s25",
       "search_variants": [
-        "samsung galaxy s25",
+        "samsung galaxy s26",
         "samsung galaxy s24",
         "samsung galaxy s23",
-        "galaxy s24 ultra",
-        "galaxy s25 ultra"
+        "galaxy s25 ultra",
+        "galaxy s24 ultra"
       ],
       "variant_pages": 1,
       "include_any": [
@@ -759,8 +799,8 @@
       "exclude_regex": [
         "^(?:scherm|display|batterij|accu|camera|onderdeel)\\b"
       ],
-      "require_regex": "\\b(?:galaxy\\s*)?s\\s?2[345]\\b",
-      "group_regex": "\\b(?:s\\s?2[345](?:\\s*(?:ultra|plus|\\+|fe|edge))?|128\\s?gb|256\\s?gb|512\\s?gb|1\\s?tb)\\b",
+      "require_regex": "\\b(?:galaxy\\s*)?s\\s?2[3-6]\\b",
+      "group_regex": "\\b(?:s\\s?2[3-6](?:\\s*(?:ultra|plus|\\+|fe|edge))?|128\\s?gb|256\\s?gb|512\\s?gb|1\\s?tb)\\b",
       "group_type": "model_required",
       "strict_group": true,
       "min_price": 150,
