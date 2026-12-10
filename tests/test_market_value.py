@@ -298,6 +298,16 @@ class SearchTest(unittest.TestCase):
         self.assertEqual(pauses, [5.0])
         self.assertFalse(bot.MARKTPLAATS_BLOCKED.is_set())
 
+    def test_rentals_are_not_for_sale_and_auctions_are_bids(self):
+        q = {"key": "speaker-jbl", "query": "jbl", "include_any": ["jbl", "tissot"], "min_price": 40}
+        rental = bot.parse_listing({"itemId": "r1", "title": "Te huur JBL Partybox 1000", "priceInfo": {"priceCents": 10000, "priceType": "FIXED"}})
+        self.assertEqual(bot.primary_rejection(q, rental, {"nationwide_search": True}), "title")
+        for title in ("Tissot - PRS 516 - Zonder minimumprijs", "Veiling - JBL Charge 5", "Diesel Chronograph - Zonder Minimumprijs"):
+            auction = bot.parse_listing({"itemId": "a1", "title": title, "priceInfo": {"priceCents": 8000, "priceType": "FIXED"}})
+            self.assertEqual(auction["ptype"], "MIN_BID", title)
+        plain = bot.parse_listing({"itemId": "p1", "title": "JBL Charge 5 zo goed als nieuw", "priceInfo": {"priceCents": 8000, "priceType": "FIXED"}})
+        self.assertEqual(plain["ptype"], "FIXED")
+
     def test_wanted_ads_are_not_offers(self):
         q = {"key": "ps5", "query": "playstation 5", "include_any": ["playstation 5"], "min_price": 100}
         item = bot.parse_listing({"itemId": "w1", "title": "GEZOCHT Sony PlayStation 5 Digital", "priceInfo": {"priceCents": 25000, "priceType": "FIXED"}})

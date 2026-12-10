@@ -472,6 +472,9 @@ ACCESSORY_CATEGORY_RE = re.compile(
     r"hartslagmeters|kabels|screenprotectors|(?:^|\|\s*)games\b", re.I)
 # "Gezocht: PS5" / "Inkoop iPhones" / "Wij kopen uw MacBook": someone who wants to buy, not an offer.
 WANTED_RE = re.compile(r"(?:^|[\s:|(\[-])(?:gezocht|gevraagd|ik zoek|wij zoeken|zoek ik|inkoop|opkoper|opkopers|wij kopen|ik koop|kopen gevraagd|te koop gevraagd)(?:$|[\s:!.,|)\]-])", re.I)
+AUCTION_RE = re.compile(r"^\s*(?:veiling|auction)\b|zonder\s+minimum\s*prijs|\bcatawiki\b|\bopbod\b", re.I)
+# "Te huur" / "Verhuur": a rental price, not something for sale.
+RENTAL_RE = re.compile(r"(?:^|[\s:|(\[-])(?:te\s+huur|verhuur|huren|per\s+dag\s+te\s+huur)(?:$|[\s:!.,|)\]-])", re.I)
 SEARCH_PAGE_SIZE = 30  # the search API returns at most 30 listings per page, whatever limit is asked
 
 
@@ -686,8 +689,9 @@ def parse_listing(l):
     price_type = pi.get("priceType") or price_model.get("modelType")
     if isinstance(price_type, str):
         price_type = "FIXED" if price_type.lower() == "fixed" else price_type.upper()
-    # Auction listings ("Veiling - ...") start from a minimum price like "bieden vanaf".
-    if price_type == "FIXED" and re.match(r"\s*(?:veiling|auction)\b", str(l.get("title") or ""), re.I):
+    # Auction listings ("Veiling - ...", Catawiki's "Zonder minimumprijs") show the current bid, not a price:
+    # like "bieden vanaf" they are evaluated but never a deal.
+    if price_type == "FIXED" and AUCTION_RE.search(str(l.get("title") or "")):
         price_type = "MIN_BID"
     location = l.get("location")
     if not isinstance(location, dict):
@@ -933,7 +937,7 @@ def primary_rejection(q, it, cfg):
         return "distance"
     if it.get("external_link") or has_external_website_link(it.get("description") or ""):
         return "external_link"
-    if WANTED_RE.search(str(it.get("title") or "")):
+    if WANTED_RE.search(str(it.get("title") or "")) or RENTAL_RE.search(str(it.get("title") or "")):
         return "title"
     # Filed under cases, parts, chargers or games: not the product itself.
     if it.get("category_label") and not it.get("category_main") and ACCESSORY_CATEGORY_RE.search(it["category_label"]) \
@@ -2672,7 +2676,8 @@ def run_once(cfg, db, dry=False):
                 "status": "candidate", "market_price": None, "discount": None,
                 "estimated_profit": None, "profit_roi": None, "market_confidence": "none",
                 "market_samples": 0,
-                "evaluation_reason": "Предложение требует повторной оценки по потенциальной прибыли после расходов",
+                # Keep why it waits ("few similar listings", "bieden vanaf"): the next evaluation refreshes it.
+                "evaluation_reason": deal.get("evaluation_reason") or "Предложение ждёт повторной оценки",
             })
         else:
             deal.setdefault("status", "candidate")
