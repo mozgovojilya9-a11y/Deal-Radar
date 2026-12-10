@@ -2768,20 +2768,10 @@ def run_once(cfg, db, dry=False):
             log(f"[{qkey}] ошибка запроса Marktplaats: {fetch_error}; переоцениваю сохранённые объявления и веб-источники")
             fails += 1
         metrics["checked"] += len(raw)
-        if q.get("key") == "rayban":
-            log(f"[{qkey}] rows={len(raw)} variants={len(q.get('search_variants') or [q.get('query')])}")
-            diagnostic_rows = []
-            for raw_row in raw:
-                parsed_row = parse_listing(raw_row)
-                if re.search(r"ray.?ban|wayfarer|rw.?4012|meta", parsed_row.get("text", ""), re.I):
-                    diagnostic_rows.append({
-                        "title": parsed_row.get("title"), "price": parsed_row.get("price"),
-                        "date": parsed_row.get("date"), "id": parsed_row.get("id"),
-                        "ptype": parsed_row.get("ptype"),
-                        "external_link": parsed_row.get("external_link"),
-                    })
-            log(f"[{qkey}] candidate_rows={json.dumps(diagnostic_rows[:30], ensure_ascii=False)}")
         parsed_rows = [parse_listing(listing) for listing in raw]
+        # Per-category summary in the run log: what the search returned and why listings were dropped.
+        category_outcome = {}
+        ai_mismatch_examples = []
         ai_reviewable = [
             item for item in parsed_rows
             if primary_rejection(q, item, cfg) in (None, "title")
@@ -2817,6 +2807,10 @@ def run_once(cfg, db, dry=False):
                 rejection = None
                 metrics["aiRescued"] += 1
             if rejection:
+                category_outcome[rejection] = category_outcome.get(rejection, 0) + 1
+                if rejection == "ai_mismatch" and len(ai_mismatch_examples) < 6:
+                    ai_mismatch_examples.append(f"{item.get('title', '')[:70]} €{item.get('price')} — "
+                                                f"{str(ai_decision.get('reason') or '')[:110]}")
                 metric = {
                     "title": "rejectedTitle", "external_link": "rejectedExternalLink",
                     "invalid": "rejectedInvalid",
@@ -2848,11 +2842,13 @@ def run_once(cfg, db, dry=False):
                 continue
             if age < -5 / 60 or age > cfg.get("max_age_hours", 720):
                 metrics["rejectedAge"] += 1
+                category_outcome["age"] = category_outcome.get("age", 0) + 1
                 feed_deals.pop(listing_id, None)
                 continue
             flags = risks(item)
             if flags is None:
                 metrics["rejectedRisk"] += 1
+                category_outcome["risk"] = category_outcome.get("risk", 0) + 1
                 feed_deals.pop(listing_id, None)
                 continue
             group = model_group_for(q, item["title"], item["text"])
@@ -2860,6 +2856,9 @@ def run_once(cfg, db, dry=False):
             # mixed into the market median of a different configuration.
             if ai_confident and ai_decision["same_product"] and not ai_decision["comparable"]:
                 group = "unknown"
+                category_outcome["ai_variant"] = category_outcome.get("ai_variant", 0) + 1
+            if group in ("unknown", "", None):
+                category_outcome["no_model"] = category_outcome.get("no_model", 0) + 1
             known = db.execute("SELECT 1 FROM listings WHERE id=?", (listing_id,)).fetchone()
             if not known and listing_id not in previous_deals:
                 metrics["newListings"] += 1
@@ -2867,6 +2866,10 @@ def run_once(cfg, db, dry=False):
             seen_in_search.add(listing_id)
             candidates[listing_id] = (item, group, flags)
         db.commit()
+        log(f"[{qkey}] найдено {len(parsed_rows)}, к оценке {len(candidates)}; отсеяно: "
+            + (", ".join(f"{reason} {count}" for reason, count in sorted(category_outcome.items(), key=lambda kv: -kv[1])) or "ничего"))
+        for example in ai_mismatch_examples:
+            log(f"[{qkey}]   ИИ: не тот товар — {example}")
 
         # Priority re-evaluation queue: listings that this run's search pages did not return
         # are re-valued against the current market when their next check is due.
