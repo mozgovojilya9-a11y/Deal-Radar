@@ -243,6 +243,25 @@ class SearchTest(unittest.TestCase):
         self.assertEqual(len(calls), 2)
         bot.MARKTPLAATS_BLOCKED.clear()
 
+    def test_too_many_requests_waits_once_and_continues(self):
+        slow_down = bot.urllib.error.HTTPError("https://www.marktplaats.nl/lrp/api/search", 429, "Too Many Requests", {"Retry-After": "5"}, None)
+        answers = [slow_down, page(10)]
+        pauses = []
+
+        def fake_urlopen(request, timeout=0):
+            answer = answers.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return io.BytesIO(json.dumps(answer).encode())
+
+        bot.MARKTPLAATS_BLOCKED.clear()
+        with mock.patch.object(bot.urllib.request, "urlopen", fake_urlopen), mock.patch.object(bot.MARKTPLAATS_LIMITER, "wait", lambda: None), \
+                mock.patch.object(bot.time, "sleep", pauses.append):
+            rows = bot.fetch_query({"nationwide_search": True, "search": {"cheapest_pages": 0}}, {"key": "iphone-16", "query": "iphone 16"}, 1)
+        self.assertEqual(len(rows), 10)
+        self.assertEqual(pauses, [5.0])
+        self.assertFalse(bot.MARKTPLAATS_BLOCKED.is_set())
+
     def test_wanted_ads_are_not_offers(self):
         q = {"key": "ps5", "query": "playstation 5", "include_any": ["playstation 5"], "min_price": 100}
         item = bot.parse_listing({"itemId": "w1", "title": "GEZOCHT Sony PlayStation 5 Digital", "priceInfo": {"priceCents": 25000, "priceType": "FIXED"}})

@@ -431,8 +431,9 @@ class RateLimiter:
             time.sleep(delay)
 
 
-MARKTPLAATS_LIMITER = RateLimiter(float(os.environ.get("MARKTPLAATS_MIN_INTERVAL", "0.35")))
-LIVENESS_LIMITER = RateLimiter(0.25)
+# One search request per second: faster than that, Marktplaats answers 429/403 within a minute (measured December 2026).
+MARKTPLAATS_LIMITER = RateLimiter(float(os.environ.get("MARKTPLAATS_MIN_INTERVAL", "1.0")))
+LIVENESS_LIMITER = RateLimiter(float(os.environ.get("LIVENESS_MIN_INTERVAL", "1.0")))  # listing pages: same politeness
 
 
 def fetch_marktplaats_v2(cfg, query, pages):
@@ -479,6 +480,7 @@ class MarktplaatsRefused(Exception):
 
 # Set at the first refusal: no further search requests this run (more requests would prolong the block).
 MARKTPLAATS_BLOCKED = threading.Event()
+MARKTPLAATS_REFUSAL = {"code": None}
 
 
 def _search_page(params):
@@ -486,15 +488,23 @@ def _search_page(params):
     if MARKTPLAATS_BLOCKED.is_set():
         raise MarktplaatsRefused("Marktplaats ограничил запросы в этом запуске")
     req = urllib.request.Request(API + "?" + urllib.parse.urlencode(params), headers=HEADERS)
-    MARKTPLAATS_LIMITER.wait()
-    try:
-        with urllib.request.urlopen(req, timeout=25) as response:
-            data = json.load(response)
-    except urllib.error.HTTPError as error:
-        if error.code in (403, 429):
-            MARKTPLAATS_BLOCKED.set()
-            raise MarktplaatsRefused(f"HTTP {error.code}") from error
-        raise
+    for attempt in range(2):
+        MARKTPLAATS_LIMITER.wait()
+        try:
+            with urllib.request.urlopen(req, timeout=25) as response:
+                data = json.load(response)
+            break
+        except urllib.error.HTTPError as error:
+            # 429 "too many requests": wait as asked (at most a minute) and try once more; 403 is a block.
+            if error.code == 429 and attempt == 0:
+                retry_after = str((error.headers or {}).get("Retry-After") or "")
+                time.sleep(min(60.0, float(retry_after)) if retry_after.isdigit() else 20.0)
+                continue
+            if error.code in (403, 429):
+                MARKTPLAATS_REFUSAL["code"] = error.code
+                MARKTPLAATS_BLOCKED.set()
+                raise MarktplaatsRefused(f"HTTP {error.code}") from error
+            raise
     labels, dominant, parents = {}, set(), {}
     for facet in data.get("facets") or []:
         if isinstance(facet, dict) and facet.get("key") == "RelevantCategories":
@@ -2702,6 +2712,7 @@ def run_once(cfg, db, dry=False):
             return fetch_query(cfg, search_q, pages), 1
 
     MARKTPLAATS_BLOCKED.clear()
+    MARKTPLAATS_REFUSAL["code"] = None
     last_run = db.execute("SELECT MAX(finished_at) FROM scan_runs").fetchone()[0]
     since_last_hours = (now - int(last_run)) / 3600 if last_run else None
     # Newest-first stops at listings older than the previous run (+1 h margin), at most 48 h back.
@@ -2719,7 +2730,7 @@ def run_once(cfg, db, dry=False):
             except Exception as exc:
                 fetched[futures[future]] = ([], exc)
     metrics["fetchSeconds"] = round(time.monotonic() - fetch_started, 1)
-    metrics["marktplaatsRefused"] = MARKTPLAATS_BLOCKED.is_set()
+    metrics["marktplaatsRefused"] = MARKTPLAATS_REFUSAL["code"] if MARKTPLAATS_BLOCKED.is_set() else None
 
     for q, _search_q, _pages in fetch_plan:
         qkey = q["key"]

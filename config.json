@@ -1080,7 +1080,7 @@
   },
   "max_price_spread": 0.8,
   "max_rechecks_per_query": 80,
-  "liveness_checks_per_run": 120,
+  "liveness_checks_per_run": 60,
   "liveness_after_hours": 36,
   "geocode_per_run": 400,
   "single_source_min_offers": 5,
