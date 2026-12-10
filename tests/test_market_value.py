@@ -234,6 +234,7 @@ class SearchTest(unittest.TestCase):
             return io.BytesIO(json.dumps(answer).encode())
 
         bot.MARKTPLAATS_BLOCKED.clear()
+        bot.MARKTPLAATS_REFUSAL["waited"] = True  # the one pause of this run was already used
         with mock.patch.object(bot.urllib.request, "urlopen", fake_urlopen), mock.patch.object(bot.MARKTPLAATS_LIMITER, "wait", lambda: None):
             rows = bot.fetch_query({"nationwide_search": True}, {"key": "iphone-16", "query": "iphone 16", "min_price": 350}, 3)
             self.assertEqual(len(rows), 30)
@@ -257,6 +258,26 @@ class SearchTest(unittest.TestCase):
             bot.fetch_query({"nationwide_search": True, "_request_allowance": {"rayban": 2}}, q, 5)
         self.assertEqual([(call["query"], call["sortBy"]) for call in calls], [("ray-ban meta", "SORT_INDEX"), ("ray-ban meta", "PRICE")])
 
+    def test_the_per_minute_limit_waits_a_minute_once(self):
+        limit = bot.urllib.error.HTTPError("https://www.marktplaats.nl/lrp/api/search", 403, "Forbidden", {}, None)
+        answers = [page(30), limit, page(10, 50)]
+        pauses = []
+
+        def fake_urlopen(request, timeout=0):
+            answer = answers.pop(0)
+            if isinstance(answer, Exception):
+                raise answer
+            return io.BytesIO(json.dumps(answer).encode())
+
+        bot.MARKTPLAATS_BLOCKED.clear()
+        bot.MARKTPLAATS_REFUSAL["waited"] = False
+        with mock.patch.object(bot.urllib.request, "urlopen", fake_urlopen), mock.patch.object(bot.MARKTPLAATS_LIMITER, "wait", lambda: None), \
+                mock.patch.object(bot.time, "sleep", pauses.append):
+            rows = bot.fetch_query({"nationwide_search": True}, {"key": "iphone-16", "query": "iphone 16", "min_price": 350}, 1)
+        self.assertEqual(len(rows), 40)
+        self.assertEqual(pauses, [60.0])
+        self.assertFalse(bot.MARKTPLAATS_BLOCKED.is_set())
+
     def test_too_many_requests_waits_once_and_continues(self):
         slow_down = bot.urllib.error.HTTPError("https://www.marktplaats.nl/lrp/api/search", 429, "Too Many Requests", {"Retry-After": "5"}, None)
         answers = [slow_down, page(10)]
@@ -269,6 +290,7 @@ class SearchTest(unittest.TestCase):
             return io.BytesIO(json.dumps(answer).encode())
 
         bot.MARKTPLAATS_BLOCKED.clear()
+        bot.MARKTPLAATS_REFUSAL["waited"] = False
         with mock.patch.object(bot.urllib.request, "urlopen", fake_urlopen), mock.patch.object(bot.MARKTPLAATS_LIMITER, "wait", lambda: None), \
                 mock.patch.object(bot.time, "sleep", pauses.append):
             rows = bot.fetch_query({"nationwide_search": True, "search": {"cheapest_pages": 0}}, {"key": "iphone-16", "query": "iphone 16"}, 1)

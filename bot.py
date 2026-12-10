@@ -431,8 +431,9 @@ class RateLimiter:
             time.sleep(delay)
 
 
-# One search request per second: faster than that, Marktplaats answers 429/403 within a minute (measured December 2026).
-MARKTPLAATS_LIMITER = RateLimiter(float(os.environ.get("MARKTPLAATS_MIN_INTERVAL", "1.0")))
+# Marktplaats allows about 60 search requests a minute from one address, then answers 403 (measured December 2026:
+# refused at the 67th request after 66 s). 1.4 s between requests stays well below that.
+MARKTPLAATS_LIMITER = RateLimiter(float(os.environ.get("MARKTPLAATS_MIN_INTERVAL", "1.4")))
 LIVENESS_LIMITER = RateLimiter(float(os.environ.get("LIVENESS_MIN_INTERVAL", "1.0")))  # listing pages: same politeness
 
 
@@ -499,10 +500,12 @@ def _search_page(params):
                 data = json.load(response)
             break
         except urllib.error.HTTPError as error:
-            # 429 "too many requests": wait as asked (at most a minute) and try once more; 403 is a block.
-            if error.code == 429 and attempt == 0:
+            # 429 / 403 is Marktplaats' per-minute limit: wait as asked (default a minute) and try once more.
+            # A second refusal ends this run's requests: insisting would turn the limit into a longer block.
+            if error.code in (403, 429) and attempt == 0 and not MARKTPLAATS_REFUSAL.get("waited"):
                 retry_after = str((error.headers or {}).get("Retry-After") or "")
-                time.sleep(min(60.0, float(retry_after)) if retry_after.isdigit() else 20.0)
+                MARKTPLAATS_REFUSAL["waited"] = True
+                time.sleep(min(90.0, float(retry_after)) if retry_after.isdigit() else 60.0)
                 continue
             if error.code in (403, 429):
                 MARKTPLAATS_REFUSAL["code"] = error.code
@@ -2719,7 +2722,7 @@ def run_once(cfg, db, dry=False):
             return fetch_query(cfg, search_q, pages), 1
 
     MARKTPLAATS_BLOCKED.clear()
-    MARKTPLAATS_REFUSAL.update({"code": None, "request": None})
+    MARKTPLAATS_REFUSAL.update({"code": None, "request": None, "waited": False})
     MARKTPLAATS_REQUESTS["count"] = 0
     # Requests per run (Marktplaats refuses bursts): every category gets its newest and cheapest page first,
     # the rest goes to extra pages and wordings of a few categories, a different few every run.
