@@ -185,10 +185,11 @@ class SearchTest(unittest.TestCase):
         return rows, calls
 
     def test_pages_of_30_are_followed_and_both_passes_run(self):
-        rows, calls = self.run_search([page(30), page(30, 30), page(10, 60), page(30, 100)])
+        # newest page, cheapest page, then the older newest pages while they are younger than the last run
+        rows, calls = self.run_search([page(30), page(30, 100), page(30, 30), page(10, 60)])
         self.assertEqual(len(rows), 100)
-        self.assertEqual([call["sortBy"] for call in calls], ["SORT_INDEX", "SORT_INDEX", "SORT_INDEX", "PRICE"])
-        self.assertEqual([int(call["offset"]) for call in calls], [0, 30, 60, 0])
+        self.assertEqual([call["sortBy"] for call in calls], ["SORT_INDEX", "PRICE", "SORT_INDEX", "SORT_INDEX"])
+        self.assertEqual([int(call["offset"]) for call in calls], [0, 0, 30, 60])
 
     def test_minimum_price_and_main_category_are_sent(self):
         _rows, calls = self.run_search([page(30), page(5, 30), page(5, 40)])
@@ -201,8 +202,8 @@ class SearchTest(unittest.TestCase):
         old = page(30, 30)
         for listing in old["listings"]:
             listing["date"] = "3 nov 26"  # Marktplaats' own format
-        _rows, calls = self.run_search([page(30), old, page(30, 60), page(5, 90)], pages=5)
-        self.assertEqual([call["sortBy"] for call in calls], ["SORT_INDEX", "SORT_INDEX", "PRICE"])
+        _rows, calls = self.run_search([page(30), page(30, 200), old, page(30, 60)], pages=5)
+        self.assertEqual([call["sortBy"] for call in calls], ["SORT_INDEX", "PRICE", "SORT_INDEX"])
 
     def test_listings_carry_their_category_and_accessories_are_rejected(self):
         responses = [page(3), page(2, 10, category=829, label="Mobiele telefoons | Hoesjes en Frontjes | Apple iPhone", dominant=False)]
@@ -242,6 +243,19 @@ class SearchTest(unittest.TestCase):
                 bot.fetch_query({"nationwide_search": True}, {"key": "ps5", "query": "playstation 5", "min_price": 150}, 3)
         self.assertEqual(len(calls), 2)
         bot.MARKTPLAATS_BLOCKED.clear()
+
+    def test_the_allowance_keeps_the_newest_and_cheapest_pages(self):
+        q = {"key": "rayban", "query": "ray-ban meta", "min_price": 40, "search_variants": ["ray-ban meta", "RW4012", "meta wayfarer"]}
+        calls = []
+
+        def fake_urlopen(request, timeout=0):
+            calls.append(dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(request.full_url).query)))
+            return io.BytesIO(json.dumps(page(30, len(calls) * 100)).encode())
+
+        bot.MARKTPLAATS_BLOCKED.clear()
+        with mock.patch.object(bot.urllib.request, "urlopen", fake_urlopen), mock.patch.object(bot.MARKTPLAATS_LIMITER, "wait", lambda: None):
+            bot.fetch_query({"nationwide_search": True, "_request_allowance": {"rayban": 2}}, q, 5)
+        self.assertEqual([(call["query"], call["sortBy"]) for call in calls], [("ray-ban meta", "SORT_INDEX"), ("ray-ban meta", "PRICE")])
 
     def test_too_many_requests_waits_once_and_continues(self):
         slow_down = bot.urllib.error.HTTPError("https://www.marktplaats.nl/lrp/api/search", 429, "Too Many Requests", {"Retry-After": "5"}, None)

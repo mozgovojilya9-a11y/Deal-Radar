@@ -480,7 +480,9 @@ class MarktplaatsRefused(Exception):
 
 # Set at the first refusal: no further search requests this run (more requests would prolong the block).
 MARKTPLAATS_BLOCKED = threading.Event()
-MARKTPLAATS_REFUSAL = {"code": None}
+MARKTPLAATS_REFUSAL = {"code": None, "request": None}
+MARKTPLAATS_REQUESTS = {"count": 0}
+_REQUESTS_LOCK = threading.Lock()
 
 
 def _search_page(params):
@@ -490,6 +492,8 @@ def _search_page(params):
     req = urllib.request.Request(API + "?" + urllib.parse.urlencode(params), headers=HEADERS)
     for attempt in range(2):
         MARKTPLAATS_LIMITER.wait()
+        with _REQUESTS_LOCK:
+            MARKTPLAATS_REQUESTS["count"] += 1
         try:
             with urllib.request.urlopen(req, timeout=25) as response:
                 data = json.load(response)
@@ -502,6 +506,10 @@ def _search_page(params):
                 continue
             if error.code in (403, 429):
                 MARKTPLAATS_REFUSAL["code"] = error.code
+                # Which request was refused, without the search words: to see what Marktplaats limits.
+                MARKTPLAATS_REFUSAL["request"] = {"number": MARKTPLAATS_REQUESTS["count"], "sortBy": params.get("sortBy"),
+                                                  "offset": params.get("offset"), "l1": bool(params.get("l1CategoryId")),
+                                                  "priceFloor": bool(params.get("attributeRanges[]"))}
                 MARKTPLAATS_BLOCKED.set()
                 raise MarktplaatsRefused(f"HTTP {error.code}") from error
             raise
@@ -529,71 +537,70 @@ def _listing_age_hours(item):
 
 
 def fetch_query(cfg, q, pages):
-    """All of Marktplaats (no distance limit when nationwide), with as few requests as possible:
+    """All of Marktplaats (no distance limit when nationwide), within this category's request allowance.
 
-    1. newest first, until the listings are older than the previous run (one page when runs are frequent);
-    2. cheapest first, one page for the main term: the lowest asking prices, where the deals are.
-    Both start at the category's minimum price, so cases, cables and games for €5 do not fill the pages,
-    and once the main category is known (PlayStation 5 -> "Spelcomputers en Games") the search stays in it.
-    Extra wordings get one newest page each, at most `max_variants` of them.
+    Requests in order of value: the newest page and the cheapest page of the main term (both from the category's
+    minimum price, so cases, cables and games for €5 do not fill them), then older newest pages while the listings
+    are still younger than the previous run, then one newest page per extra wording. Once the main Marktplaats
+    category is known (PlayStation 5 -> "Spelcomputers en Games") the search stays in it.
     """
     search = cfg.get("search") or {}
     terms = list(q.get("search_variants") or [q["query"]])
     terms.extend(q.get("ai_search_variants") or [])
     terms = list(dict.fromkeys(str(term).strip() for term in terms if str(term).strip()))
     terms = terms[:1 + int(search.get("max_variants", 3))]
+    main_pages = max(1, int(pages))
+    allowance = int((cfg.get("_request_allowance") or {}).get(q.get("key"), main_pages + 1 + len(terms) - 1))
     # Listings newer than this were missed by no earlier run: set per run from the time of the last scan.
     lookback_hours = float(cfg.get("_newest_lookback_hours") or search.get("newest_lookback_hours", 48))
     min_price = float(q.get("min_price", 0) or 0)
-    out, seen = [], set()
-    for index, term in enumerate(terms):
-        main_term = index == 0
-        newest_pages = max(1, int(pages if main_term else search.get("variant_pages", 1)))
-        cheap_pages = int(search.get("cheapest_pages", 1)) if main_term else int(search.get("variant_cheapest_pages", 0))
-        base = {"query": term, "limit": SEARCH_PAGE_SIZE, "searchInTitleAndDescription": "true"}
+    queue = [(terms[0], "SORT_INDEX", "DECREASING", 0)]
+    if int(search.get("cheapest_pages", 1)) > 0:
+        queue.append((terms[0], "PRICE", "INCREASING", 0))
+    queue += [(term, "SORT_INDEX", "DECREASING", 0) for term in terms[1:]]
+    out, seen, l1, made = [], set(), q.get("l1_category"), 0
+    while queue and made < allowance:
+        term, sort_by, sort_order, page = queue.pop(0)
+        params = {"query": term, "limit": SEARCH_PAGE_SIZE, "searchInTitleAndDescription": "true",
+                  "sortBy": sort_by, "sortOrder": sort_order, "offset": page * SEARCH_PAGE_SIZE}
         if min_price > 0:
-            base["attributeRanges[]"] = f"PriceCents:{int(min_price * 100)}:null"
+            params["attributeRanges[]"] = f"PriceCents:{int(min_price * 100)}:null"
         if not cfg.get("nationwide_search"):
-            base["postcode"] = cfg["postcode"]
-            base["distanceMeters"] = int(cfg["distance_km"] * 1000)
-        result, l1 = [], q.get("l1_category")
+            params["postcode"] = cfg["postcode"]
+            params["distanceMeters"] = int(cfg["distance_km"] * 1000)
+        if l1:
+            params["l1CategoryId"] = l1
+        made += 1
         try:
-            for sort_by, sort_order, max_pages in (("SORT_INDEX", "DECREASING", newest_pages), ("PRICE", "INCREASING", cheap_pages)):
-                for page in range(max_pages):
-                    params = {**base, "sortBy": sort_by, "sortOrder": sort_order, "offset": page * SEARCH_PAGE_SIZE}
-                    if l1:
-                        params["l1CategoryId"] = l1
-                    items, learned_l1 = _search_page(params)
-                    l1 = l1 or learned_l1
-                    result.extend(items)
-                    if len(items) < SEARCH_PAGE_SIZE:
-                        break
-                    # Newest first: once this page reaches listings older than the previous run, the rest was seen.
-                    if sort_by == "SORT_INDEX":
-                        ages = [age for age in (_listing_age_hours(item) for item in items) if age is not None]
-                        if ages and max(ages) > lookback_hours:
-                            break
+            items, learned_l1 = _search_page(params)
         except MarktplaatsRefused:
-            if not result and not out:
+            if not out:
                 raise
             log(f"[{q.get('key', 'search')}] Marktplaats ограничил запросы — беру то, что уже получено")
+            break
         except Exception as error:
-            if result:
+            if out:
                 log(f"[{q.get('key', 'search')}] search warning for '{term}': {type(error).__name__}")
-            elif not out:
-                try:
-                    result = fetch_marktplaats_v2(cfg, term, min(pages, 2))
-                except Exception:
-                    raise error
-        for item in result:
+                continue
+            try:
+                items, learned_l1 = fetch_marktplaats_v2(cfg, term, 1), None
+            except Exception:
+                raise error
+        l1 = l1 or learned_l1
+        for item in items:
             listing_id = str(item.get("itemId") or item.get("id") or "")
             if listing_id and listing_id in seen:
                 continue
             if listing_id:
                 seen.add(listing_id)
             out.append(item)
-        if MARKTPLAATS_BLOCKED.is_set():
-            break
+        # The main term's newest pages continue while they are still younger than the previous run.
+        if term == terms[0] and sort_by == "SORT_INDEX" and len(items) >= SEARCH_PAGE_SIZE and page + 1 < main_pages:
+            ages = [age for age in (_listing_age_hours(item) for item in items) if age is not None]
+            if ages and max(ages) <= lookback_hours:
+                # Right after the cheapest page when that is still to come, otherwise next.
+                position = 1 if any(entry[1] == "PRICE" for entry in queue) else 0
+                queue.insert(position, (term, "SORT_INDEX", "DECREASING", page + 1))
     return out
 
 
@@ -2712,11 +2719,22 @@ def run_once(cfg, db, dry=False):
             return fetch_query(cfg, search_q, pages), 1
 
     MARKTPLAATS_BLOCKED.clear()
-    MARKTPLAATS_REFUSAL["code"] = None
+    MARKTPLAATS_REFUSAL.update({"code": None, "request": None})
+    MARKTPLAATS_REQUESTS["count"] = 0
+    # Requests per run (Marktplaats refuses bursts): every category gets its newest and cheapest page first,
+    # the rest goes to extra pages and wordings of a few categories, a different few every run.
+    budget = int((cfg.get("search") or {}).get("max_requests", 90))
+    base_share = max(1, min(2, budget // max(1, len(fetch_plan))))
+    extra = max(0, budget - base_share * len(fetch_plan))
+    allowance = {}
+    for index, (q, _search_q, _pages) in enumerate(fetch_plan):
+        allowance[q["key"]] = base_share + (min(3, extra) if extra > 0 else 0)
+        extra -= min(3, extra) if extra > 0 else 0
     last_run = db.execute("SELECT MAX(finished_at) FROM scan_runs").fetchone()[0]
     since_last_hours = (now - int(last_run)) / 3600 if last_run else None
     # Newest-first stops at listings older than the previous run (+1 h margin), at most 48 h back.
-    cfg = {**cfg, "_newest_lookback_hours": min(48.0, max(1.5, since_last_hours + 1)) if since_last_hours is not None else 48.0}
+    cfg = {**cfg, "_newest_lookback_hours": min(48.0, max(1.5, since_last_hours + 1)) if since_last_hours is not None else 48.0,
+           "_request_allowance": allowance}
     fetch_started = time.monotonic()
     fetched = {}
     workers = max(1, int(cfg.get("fetch_workers", 3)))
@@ -2731,6 +2749,9 @@ def run_once(cfg, db, dry=False):
                 fetched[futures[future]] = ([], exc)
     metrics["fetchSeconds"] = round(time.monotonic() - fetch_started, 1)
     metrics["marktplaatsRefused"] = MARKTPLAATS_REFUSAL["code"] if MARKTPLAATS_BLOCKED.is_set() else None
+    metrics["marktplaatsRequests"] = MARKTPLAATS_REQUESTS["count"]
+    if MARKTPLAATS_REFUSAL["request"]:
+        metrics["marktplaatsRefusedRequest"] = MARKTPLAATS_REFUSAL["request"]
 
     for q, _search_q, _pages in fetch_plan:
         qkey = q["key"]
