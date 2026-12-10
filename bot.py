@@ -1013,6 +1013,21 @@ def keep_waiting_listing(deal, now):
     return days <= WAITING_VALUED_DAYS
 
 
+def drop_relisted_duplicates(deals):
+    """A seller who posts the same item twice (to bump it) shows once: same seller, title and price.
+    The list is sorted best first, so the first copy stays."""
+    seen, kept = set(), []
+    for deal in deals:
+        seller = deal.get("seller_id")
+        key = (str(seller), norm(deal.get("title") or ""), round(float(deal.get("price") or 0), 2)) if seller else None
+        if key is not None and key in seen:
+            continue
+        if key is not None:
+            seen.add(key)
+        kept.append(deal)
+    return kept
+
+
 def cached_listing_rejected(q, deal, cfg):
     """Saved listings meet today's title rules too: a rental, wanted ad or reseller lot found before a rule
     existed must not wait in the catalogue for weeks."""
@@ -3298,6 +3313,7 @@ def run_once(cfg, db, dry=False):
         -float(d.get("estimated_profit") if d.get("estimated_profit") is not None else -1),
         d.get("detected_at") or "",
     ))
+    fresh_deals = drop_relisted_duplicates(fresh_deals)
     now_iso = datetime.now(timezone.utc).isoformat()
     changed = fresh_deals != feed_doc.get("deals", [])
     primary_rejected = sum(metrics[key] for key in (

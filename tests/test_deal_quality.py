@@ -143,5 +143,16 @@ class WaitingListTest(unittest.TestCase):
         self.assertFalse(self.keep(old))
 
 
+class RelistedTest(unittest.TestCase):
+    def test_the_same_item_posted_twice_by_one_seller_shows_once(self):
+        first = {"listing_id": "m2475721913", "seller_id": "44313863", "title": "iPhone 15 Pro 128GB | In uitstekende staat", "price": 300.0}
+        again = {**first, "listing_id": "m2475560765"}
+        other_seller = {**first, "listing_id": "m1", "seller_id": "1"}
+        other_price = {**first, "listing_id": "m2", "price": 320.0}
+        unknown_seller = {**first, "listing_id": "m3", "seller_id": None}
+        kept = bot.drop_relisted_duplicates([first, again, other_seller, other_price, unknown_seller])
+        self.assertEqual([deal["listing_id"] for deal in kept], ["m2475721913", "m1", "m2", "m3"])
+
+
 if __name__ == "__main__":
     unittest.main()
