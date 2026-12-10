@@ -7,6 +7,7 @@ import type { Deal } from "@/lib/deals";
 import { distanceOf } from "./DealCard";
 import { ProductAdvisor } from "./ProductAdvisor";
 import { AuthenticityBox } from "./AuthenticityBox";
+import { MarketBasisBox } from "./MarketBasisBox";
 import { needsAuthCheck } from "@/lib/authenticity";
 import { SCORE_MAX, type ScoreParts } from "@/lib/score";
 import { pricePosition, profitAt, profitSteps } from "@/lib/detail";
@@ -22,6 +23,7 @@ const SCORE_ROWS: Array<[keyof ScoreParts, string, string]> = [
 ];
 
 const REFERENCE_LABEL: Record<string, string> = {
+  market_blend: "новый, Marktplaats в том же состоянии, б/у в Европе",
   external_used: "независимые б/у предложения",
   new_retail: "цена нового в магазинах",
   marktplaats: "устаревшая оценка (Marktplaats)",
@@ -97,7 +99,7 @@ export function DealDetail({ deal: initial, saved, bought, onSave, onClose, onHi
   const distance = distanceOf(deal);
   // Only independent sources are evidence; legacy Marktplaats comparables are not shown as such.
   const sources = (deal.market_sources || []).filter((source) => /^https:\/\//.test(source.url) && !/marktplaats\.nl|2dehands\.be/.test(source.url));
-  const marketValue = deal.market_value ?? (deal.price_reference_type === "external_used" || deal.price_reference_type === "new_retail" ? deal.market_price : null);
+  const marketValue = deal.market_value ?? (deal.price_reference_type === "market_blend" || deal.price_reference_type === "external_used" || deal.price_reference_type === "new_retail" ? deal.market_price : null);
   // The profit breakdown and the calculator need the scanner's resale price; "bieden vanaf" has no real price.
   const resale = deal.expected_resale_price != null && deal.price_type !== "MIN_BID" ? deal.expected_resale_price : null;
   const steps = resale != null ? profitSteps(deal.price, resale) : null;
@@ -140,6 +142,8 @@ export function DealDetail({ deal: initial, saved, bought, onSave, onClose, onHi
           </div>
 
           <AuthenticityBox deal={deal} />
+
+          <MarketBasisBox deal={deal} />
 
           {deal.deal_score != null && deal.score_parts ? (
             <details className="score-box" open={status !== "candidate"}>
@@ -224,14 +228,14 @@ export function DealDetail({ deal: initial, saved, bought, onSave, onClose, onHi
             <div><dt>Прибыль / ROI</dt><dd>{deal.estimated_profit != null ? euro(deal.estimated_profit, true) + " · " + pct(deal.profit_roi) : "—"}</dd></div>
             {deal.expected_resale_price != null ? <div><dt>Ожидаемая продажа</dt><dd>{euro(deal.expected_resale_price, true)}</dd></div> : null}
             <div><dt>Новый (магазины)</dt><dd>{euro(deal.new_price, true)}</dd></div>
-            <div><dt>Б/у (вне Marktplaats)</dt><dd>{euro(deal.used_price, true)}</dd></div>
+            <div><dt>Б/у в Европе</dt><dd>{euro(deal.used_price, true)}</dd></div>
             <div><dt>Восстановленный</dt><dd>{euro(deal.refurbished_price, true)}</dd></div>
             <div><dt>Независимых источников</dt><dd>{deal.external_sources ?? 0}{deal.external_domains ? " · сайтов " + deal.external_domains : ""}</dd></div>
             <div><dt>Надёжность</dt><dd>{CONFIDENCE_LABEL[deal.market_confidence || "none"] || "—"}</dd></div>
             <div><dt>Проверено</dt><dd>{deal.market_checked_at ? dateLabel(deal.market_checked_at) + (deal.market_stale ? " (устарело)" : "") : "—"}</dd></div>
             <div><dt>Основа оценки</dt><dd>{REFERENCE_LABEL[deal.price_reference_type || "insufficient_data"] || "—"}</dd></div>
             {deal.market_spread != null ? <div><dt>Разброс цен</dt><dd>{pct(deal.market_spread)}</dd></div> : null}
-            {deal.marktplaats_samples ? <div><dt>Marktplaats (контекст)</dt><dd>{euro(deal.marktplaats_median, true)} · {deal.marktplaats_samples} объявл.</dd></div> : null}
+            {deal.marktplaats_samples ? <div><dt>Marktplaats (все состояния)</dt><dd>{euro(deal.marktplaats_median, true)} · {deal.marktplaats_samples} объявл.</dd></div> : null}
             <div><dt>Состояние</dt><dd>{deal.item_condition || "не указано"}</dd></div>
             <div><dt>Оценка обновлена</dt><dd>{deal.evaluated_at ? ageLabel(deal.evaluated_at) : "—"}</dd></div>
             <div><dt>Найдено</dt><dd>{dateLabel(deal.first_detected_at || deal.detected_at)}</dd></div>
@@ -253,7 +257,7 @@ export function DealDetail({ deal: initial, saved, bought, onSave, onClose, onHi
 
           {sources.length ? (
             <details className="source-list" open={sources.length <= 4}>
-              <summary>Независимые источники цены · {sources.length}</summary>
+              <summary>Магазины и б/у площадки в Европе · {sources.length}</summary>
               <ul>{sources.map((source) => (
                 <li key={source.url}><a href={source.url} target="_blank" rel="noopener noreferrer">
                   <span>{source.title || source.domain || "Источник"}</span>
@@ -262,7 +266,7 @@ export function DealDetail({ deal: initial, saved, bought, onSave, onClose, onHi
                 </a></li>
               ))}</ul>
             </details>
-          ) : <p className="detail-muted">Независимых источников цены пока нет{deal.valuation_reason ? ": " + deal.valuation_reason : ""}. Цены Marktplaats не используются как рыночная стоимость.</p>}
+          ) : deal.market_basis ? null : <p className="detail-muted">Данных о цене пока мало{deal.valuation_reason ? ": " + deal.valuation_reason : ""}. Сканер перепроверит модель.</p>}
 
           <p className="detail-desc">{deal.description === undefined ? "Загружаю описание…" : deal.description || "Описание отсутствует в объявлении."}</p>
           <div className="detail-facts"><span>⌖ {deal.city || "Нидерланды"}{distance != null ? " · " + Math.round(distance) + " км" : ""}</span>{deal.price_type === "MIN_BID" ? <span>Цена «bieden vanaf»</span> : null}</div>

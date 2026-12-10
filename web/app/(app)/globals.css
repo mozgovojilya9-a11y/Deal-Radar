@@ -755,3 +755,20 @@ button.kpi:hover { border-color: var(--line-2); transform: translateY(-1px); }
 .install-text span { color: var(--soft); font-size: 12.5px; line-height: 1.35; }
 .install-button { flex: none; padding: 8px 14px; border-radius: 99px; background: var(--accent); color: var(--accent-ink); font-weight: 800; font-size: 13px; }
 .install-close { flex: none; width: 28px; height: 28px; border-radius: 99px; color: var(--muted); font-size: 18px; }
+
+/* Market value anchors: new price, Marktplaats in the same condition, used abroad. */
+.anchor-line { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; color: var(--muted); font-size: 12px; }
+.anchor-line span + span::before { content: "·"; margin-right: 10px; color: var(--line-2); }
+.cheaper-line { margin-top: 6px; color: var(--accent); font-size: 12.5px; font-weight: 700; }
+.basis-box { margin: 14px 0; padding: 12px 14px; border-radius: var(--r-m); border: 1px solid var(--line-2); background: var(--surface-2); }
+.basis-box > b { display: block; margin-bottom: 10px; }
+.basis-rows { display: grid; gap: 8px; margin: 0; }
+.basis-rows > div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.basis-rows dt { color: var(--soft); font-size: 13.5px; }
+.basis-rows dd { margin: 0; text-align: right; font-weight: 700; }
+.basis-rows dd small { display: block; color: var(--muted); font-size: 11.5px; font-weight: 600; }
+.basis-rows > div.missing dd { color: var(--muted); }
+.basis-total { padding-top: 8px; border-top: 1px solid var(--line); }
+.basis-total dt { color: var(--text); font-weight: 700; }
+.basis-box .detail-muted { margin-top: 10px; }
+.basis-cheaper { margin-top: 8px; color: var(--accent); font-weight: 700; font-size: 13.5px; }

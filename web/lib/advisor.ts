@@ -197,8 +197,9 @@ export function buildReport(context: DealContext, research: MarketResearch, inte
     note: "восстановленные с гарантией: " + seg.refurbished.domains.join(", "),
   } : null;
 
-  // Only independent scanner valuations count; legacy Marktplaats-based estimates are ignored.
-  const independentScanner = context.priceReferenceType === "external_used" || context.priceReferenceType === "new_retail";
+  // The scanner's valuation (new price, Marktplaats in the same condition, used abroad); legacy estimates are ignored.
+  const blended = context.priceReferenceType === "market_blend" || context.priceReferenceType === "external_used";
+  const independentScanner = blended || context.priceReferenceType === "new_retail";
   const hasRadar = independentScanner && context.marketPrice != null && context.marketPrice > 0;
   const estimate = hasRadar ? {
     amount: context.marketPrice,
@@ -206,7 +207,9 @@ export function buildReport(context: DealContext, research: MarketResearch, inte
     samples: context.marketSamples,
     confidence: context.marketConfidence,
     confidenceLabel: CONFIDENCE_LABEL[context.marketConfidence] || "нет данных",
-    referenceLabel: context.priceReferenceType === "new_retail" ? "от цены нового товара в магазинах" : "независимые б/у предложения вне Marktplaats",
+    referenceLabel: context.priceReferenceType === "new_retail" ? "от цены нового товара в магазинах"
+      : context.priceReferenceType === "market_blend" ? "новый в магазинах, Marktplaats в том же состоянии и б/у в Европе"
+      : "независимые б/у предложения вне Marktplaats",
     updatedAt: context.marketUpdatedAt,
     sourceIds: radarIds,
   } : null;
@@ -216,10 +219,11 @@ export function buildReport(context: DealContext, research: MarketResearch, inte
   let basisLabel = "";
   let reliable = false;
   let basisIsNew = false;
-  if (seg.used.count >= 5 && seg.used.p25 && seg.used.domains.length >= 1) {
+  if (hasRadar && context.marketConfidence === "high" && blended) {
+    // Valued for this listing's condition, with the Dutch market: the most relevant basis when it is confident.
+    basis = context.marketPrice; basisLabel = "оценка сканера для этого состояния (" + context.marketSamples + " цен, высокая уверенность)"; reliable = true;
+  } else if (seg.used.count >= 5 && seg.used.p25 && seg.used.domains.length >= 1) {
     basis = seg.used.p25; basisLabel = "нижний квартиль " + seg.used.count + " независимых б/у предложений"; reliable = true;
-  } else if (hasRadar && context.marketConfidence === "high" && context.priceReferenceType === "external_used") {
-    basis = context.marketPrice; basisLabel = "независимая оценка сканера (" + context.marketSamples + " предложений, высокая уверенность)"; reliable = true;
   } else if (seg.used.count >= 3 && seg.used.median) {
     basis = seg.used.median; basisLabel = "медиана " + seg.used.count + " б/у предложений (мало данных)";
   } else if (hasRadar) {

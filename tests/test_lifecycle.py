@@ -24,13 +24,14 @@ CFG = {
 }
 
 
-def listing(item_id, price, title="PS5 console", price_type="FIXED", lat=52.37, lon=4.90, condition="Gebruikt", reserved=False, description="in goede staat"):
+def listing(item_id, price, title="PS5 console", price_type="FIXED", lat=52.37, lon=4.90, condition=None, reserved=False, description="in goede staat"):
     return {
         "reserved": reserved,
         "itemId": item_id, "title": title, "description": description,
         "priceInfo": {"priceCents": int(price * 100), "priceType": price_type},
         "location": {"cityName": "Amsterdam", "distanceMeters": -1, "latitude": lat, "longitude": lon},
-        "attributes": [{"key": "condition", "value": condition}],
+        # No condition by default: these tests are about the lifecycle, not the condition factors.
+        "attributes": [{"key": "condition", "value": condition}] if condition else [],
         "vipUrl": f"/v/games/{item_id}", "date": datetime.now(timezone.utc).isoformat(),
     }
 
@@ -96,10 +97,14 @@ class LifecycleTests(unittest.TestCase):
     def test_independent_valuation_is_stored_with_history_and_real_links(self):
         self.external.set(used=[300, 310, 320, 330, 340, 350], new=[499, 529])
         seed = [listing(f"s{i}", 600 + i) for i in range(6)]
-        self.scan(seed + [listing("deal", 150, title="PS5 console")])
+        self.scan(seed + [listing("deal", 150, title="PS5 console", condition="Gebruikt")])
         deal = self.feed()["deal"]
-        self.assertEqual(deal["price_reference_type"], "external_used")
-        self.assertEqual(deal["market_value"], 325.0)
+        self.assertEqual(deal["price_reference_type"], "market_blend")
+        # Used offers abroad €325 (median); a "Gebruikt" unit asks 10% less than the mix of conditions.
+        # This query has no model groups ("all"), so Marktplaats listings of other models are not compared.
+        self.assertEqual(deal["market_value"], 292.5)
+        self.assertEqual(deal["market_basis"]["method"], "eu")
+        self.assertEqual(deal["market_basis"]["condition"], "used")
         self.assertEqual(deal["new_price"], 514.0)
         self.assertEqual(deal["used_price"], 325.0)
         self.assertEqual(deal["external_sources"], 8)
@@ -405,7 +410,7 @@ class LifecycleTests(unittest.TestCase):
         self.external.market = None  # no independent data in this run
         self.scan([], at=start + 600)  # next check is hours away, but legacy status must not survive
         deal = self.feed()["old"]
-        self.assertEqual(deal["price_reference_type"], "external_used")
+        self.assertEqual(deal["price_reference_type"], "market_blend")
         self.assertEqual(deal["market_value"], 400.0)
 
     # ---- Analytics: funnel, run history, prioritised external research ----

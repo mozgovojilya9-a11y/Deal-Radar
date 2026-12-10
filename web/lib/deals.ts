@@ -1,5 +1,21 @@
 import type { Authenticity } from "./authenticity";
 
+export type MarketBasis = {
+  method: "nl+eu" | "nl" | "eu" | "new";
+  confidence: "high" | "medium" | "low" | "retail" | "none";
+  /** Condition bucket of this listing; the value is for this condition. */
+  condition: "new" | "like_new" | "used" | "refurbished" | null;
+  factor: number;
+  /** Marktplaats and the used market abroad agree within 30%. */
+  agree: boolean | null;
+  /** Limited by the new price in shops. */
+  capped: boolean;
+  nl: { value: number; count: number; basis: "same" | "all"; spread: number | null; cheaper_than: number;
+    examples: Array<{ price: number; condition: string | null; url: string; title: string; city: string | null }> } | null;
+  eu: { value: number; count: number; domains: number } | null;
+  new: { price: number; sources: number } | null;
+};
+
 export type DealStatus = "strong" | "good" | "candidate" | "reserved";
 
 export type Deal = {
@@ -18,7 +34,9 @@ export type Deal = {
   needs_confirmation?: boolean;
   estimated_profit?: number | null;
   profit_roi?: number | null;
-  price_reference_type?: "external_used" | "marktplaats" | "web_used" | "new_retail" | "insufficient_data";
+  price_reference_type?: "market_blend" | "external_used" | "marktplaats" | "web_used" | "new_retail" | "insufficient_data";
+  /** What the market value rests on: the new price, Marktplaats listings in the same condition, used prices abroad. */
+  market_basis?: MarketBasis | null;
   /** Independent market value (shops, refurbishers, used platforms outside Marktplaats). */
   market_value?: number | null;
   used_price?: number | null;

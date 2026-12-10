@@ -108,6 +108,8 @@ function isNewCondition(deal: Deal): boolean {
 function cardOnly(deal: Deal): Record<string, unknown> {
   const card: Record<string, unknown> = { ...deal };
   for (const field of ["description", "market_sources", "ai_review", "valuation_reason", "evaluated_at", "last_seen_at", "next_check_at", "market_checked_at", "price_history", "status_history"]) delete card[field];
+  // The card shows the anchors; the example listings are for the detail view only.
+  if (deal.market_basis?.nl) card.market_basis = { ...deal.market_basis, nl: { ...deal.market_basis.nl, examples: [] } };
   return card;
 }
 

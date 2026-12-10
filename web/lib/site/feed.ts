@@ -74,7 +74,7 @@ function marketValueOf(deal: Deal): number | null {
   // Mirrors the app card: only independent valuations count as market value.
   const independent = num(deal.market_value);
   if (independent !== null) return independent;
-  return deal.price_reference_type === "external_used" || deal.price_reference_type === "new_retail" ? num(deal.market_price) : null;
+  return deal.price_reference_type === "market_blend" || deal.price_reference_type === "external_used" || deal.price_reference_type === "new_retail" ? num(deal.market_price) : null;
 }
 
 function slim(deal: Deal): ShowcaseDeal {

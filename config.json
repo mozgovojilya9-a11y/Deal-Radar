@@ -19,6 +19,18 @@
       "low": {"price_ratio": 0.45}
     }
   },
+  "search": {
+    "newest_lookback_hours": 48,
+    "max_variants": 3,
+    "variant_pages": 1,
+    "cheapest_pages": 1,
+    "variant_cheapest_pages": 0
+  },
+  "market_blend": {
+    "min_same_condition": 5,
+    "min_comparables": 6,
+    "agreement_gap": 0.3
+  },
   "queries": [
     {
       "key": "ps5",
@@ -1080,7 +1092,7 @@
     "categories": []
   },
   "external_market": {
-    "per_run": 90,
+    "per_run": 45,
     "concurrency": 3,
     "budget_ms": 35000,
     "cache_hours": 72,

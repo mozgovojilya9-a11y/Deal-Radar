@@ -189,6 +189,22 @@ and are not scraped by circumventing protection.
 calls `https://<app>/api/cron/scan?key=<CRON_SECRET>` every 10 minutes. No SQL migrations are needed: the scanner
 database (SQLite, cached by GitHub Actions) migrates itself additively.
 
+## Market value v7: new price, Marktplaats in the same condition, used prices abroad (December 2026)
+
+Every listing is valued **for its own condition** ("Nieuw", "Zo goed als nieuw", "Gebruikt", "Refurbished") from
+three anchors (`market_estimate` in `bot.py`): the new price in Dutch shops (two shops or the brand's own shop),
+other Marktplaats listings of the same model in the same condition (the scanner's database, last 21 days, fixed
+prices and "bieden vanaf" minimums, no bundles such as "+ 2 controllers", no reserved listings; the median of all conditions times a learned condition factor when fewer than five
+match), and used offers on other European platforms. Markets that agree within 30% are averaged; when they disagree
+the lower one counts. A used value never exceeds the new price for that condition (0.92 / 0.85 / 0.78). Queries
+without model groups never compare Marktplaats listings (they may be other models). This replaces the v6 rule
+below that Marktplaats is never a source of market value.
+
+**Search**: the Marktplaats search returns 30 listings per page (it used to stop after the first page). Each term
+runs a newest-first pass (up to 5 pages, while listings are younger than 48 h) and a cheapest-first pass, both from
+the category's minimum price; after the first page the search stays in the main Marktplaats category. Listings
+filed under accessory categories (cases, games, chargers, parts) and "Gezocht" ads are rejected.
+
 ## v6: independent market value and reserved listings
 
 **Marktplaats is the source of candidates, never of market value.** The scanner uses Marktplaats for the

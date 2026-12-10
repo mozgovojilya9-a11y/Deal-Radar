@@ -45,7 +45,7 @@ test("an estimate from the database is shown even when the web returns nothing",
   assert.equal(report.estimate?.amount, 295);
   // Reliable scanner estimate (15 comparables, high confidence) and €87.52 profit: a buy.
   assert.equal(report.verdict.decision, "buy");
-  assert.equal(report.profit?.basisLabel.startsWith("независимая оценка сканера"), true);
+  assert.equal(report.profit?.basisLabel.startsWith("оценка сканера для этого состояния"), true);
 });
 
 test("AI text with amounts not present in the data is removed", () => {

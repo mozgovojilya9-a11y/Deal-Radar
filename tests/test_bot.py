@@ -550,9 +550,10 @@ class ScannerTests(unittest.TestCase):
         self.assertTrue(self.run_scan([]))
         self.assertEqual(len(bot.load_feed()["deals"]), 525)
 
-    def test_market_value_comes_from_independent_sources_not_marktplaats(self):
+    def test_without_model_groups_other_marktplaats_listings_are_not_compared(self):
         now = datetime.now(timezone.utc).isoformat()
-        # Marktplaats is full of listings at 600, but independent shops/platforms say 350-400.
+        # Marktplaats is full of listings at 600, but independent shops/platforms say 350-400. This query has no
+        # model groups, so the Marktplaats listings may be other models: only the exact-model offers count.
         marktplaats = [listing(f"mp-{i}", 600, now, title="PS5 console") for i in range(8)]
         # 180 of 375 (48%): cheap enough to profit, not so cheap that it needs an authenticity check.
         target = listing("external-deal", 180, now, title="PS5 console")
@@ -560,7 +561,8 @@ class ScannerTests(unittest.TestCase):
         self.assertTrue(self.run_scan(marktplaats + [target]))
         result = next(item for item in bot.load_feed()["deals"] if item["listing_id"] == "external-deal")
         self.assertEqual(result["status"], "strong")
-        self.assertEqual(result["price_reference_type"], "external_used")
+        self.assertEqual(result["price_reference_type"], "market_blend")
+        self.assertEqual(result["market_basis"]["method"], "eu")
         self.assertEqual(result["market_value"], 375.0)
         self.assertEqual(result["market_price"], 375.0)
         self.assertEqual(result["marktplaats_median"], 600.0)  # context only

@@ -12,6 +12,7 @@ import re
 import shutil
 import sqlite3
 import subprocess
+import threading
 import statistics
 import sys
 import time
@@ -30,7 +31,8 @@ API = "https://www.marktplaats.nl/lrp/api/search"
 SCANNER_DATA_VERSION = "4"
 # Raise when valuation rules change: Good/Strong deals decided under older rules are re-checked at once.
 # 4: authenticity check (possible fakes are held for a manual check).
-VALUATION_RULES = 4
+# 5: market value from the new price, Marktplaats listings in the same condition and used prices abroad.
+VALUATION_RULES = 5
 # Raise when the external price search changes: models it found nothing for are searched again at once.
 # 3: BCC.nl and Google Search (Gemini) for shop prices; used value capped by the new price.
 RESEARCH_RULES = 3
@@ -224,6 +226,192 @@ def market_price_samples(db, qkey, grp, exclude_id, since):
     return [float(row[0]) for row in db.execute(sql, args)]
 
 
+# ---------------------------------------------------------------------------
+# Market value from three anchors: the new price in Dutch shops, what other sellers on Marktplaats ask for
+# the same model IN THE SAME CONDITION, and used prices on other European platforms. Each listing is valued
+# for its own condition; the used value never exceeds the new price for that condition.
+# ---------------------------------------------------------------------------
+CONDITION_LABEL = {"new": "новый", "like_new": "как новый", "used": "б/у", "refurbished": "восстановленный"}
+# Asking price of a condition relative to all listings of a model; learned from the data every run.
+DEFAULT_CONDITION_FACTORS = {"new": 1.12, "like_new": 1.03, "used": 0.9, "refurbished": 0.98}
+# A used unit is worth at most this share of the shop price of a new one.
+NEW_PRICE_CAPS = {"new": 0.92, "like_new": 0.85, "used": 0.78, "refurbished": 0.85}
+# "PS5 + 2 controllers + 5 games", "met 3 lenzen", "incl. 4 games": a bundle asks more than the unit alone and must
+# not lift the typical price of the plain product. ("Galaxy S24+" is a model name: no space before the plus.)
+BUNDLE_RE = re.compile(
+    r"(?:^|\s)\+\s*\w|\bmet\s+(?:\d+|twee|drie|vier|vijf|extra)\s+(?:controllers?|games?|spellen|lenzen|objectieven|accu'?s|batterijen|bandjes)\b"
+    r"|\bbundel\b|\bbundle\b|\b\d+\s*(?:games|spellen)\b|\b(?:incl\.?|inclusief)\s+(?:\d+\s+)?(?:games?|spellen|controllers?)\b", re.I)
+
+
+def condition_bucket(value):
+    """Marktplaats condition ("Nieuw", "Zo goed als nieuw", "Gebruikt", "Refurbished", "Niet werkend") -> bucket."""
+    text = re.sub(r"\s+", " ", str(value or "").strip().lower())
+    if not text:
+        return None
+    if "als nieuw" in text:
+        return "like_new"
+    if "refurbished" in text or "gereviseerd" in text:
+        return "refurbished"
+    if "niet werkend" in text or "defect" in text:
+        return "broken"
+    if "gebruikt" in text:
+        return "used"
+    if "nieuw" in text:
+        return "new"
+    return None
+
+
+def _robust(prices):
+    """Prices without typos and lots: kept within 0.45x-2.2x of the median, sorted."""
+    prices = sorted(float(p) for p in prices if p and float(p) > 0)
+    if len(prices) < 3:
+        return prices
+    middle = statistics.median(prices)
+    return [p for p in prices if 0.45 * middle <= p <= 2.2 * middle]
+
+
+def _quantile(sorted_prices, fraction):
+    if not sorted_prices:
+        return None
+    position = (len(sorted_prices) - 1) * fraction
+    lower, upper = math.floor(position), math.ceil(position)
+    return sorted_prices[lower] + (sorted_prices[upper] - sorted_prices[lower]) * (position - lower)
+
+
+def nl_comparables(db, qkey, grp, exclude_id, since):
+    """Other Marktplaats listings of the same model: asking price, condition and evidence, newest first.
+
+    "Bieden vanaf" counts too: the seller's minimum is a lower bound of the price, which keeps the value cautious;
+    placeholder minimums ("vanaf €1") fall outside the robust range.
+    """
+    if not grp or grp in ("unknown", "all", "other"):
+        return []
+    rows = db.execute(
+        "SELECT price, item_condition, url, title, city FROM listings WHERE qkey=? AND grp=? AND last_seen>=? AND id!=? "
+        "AND (price_type IS NULL OR price_type IN ('FIXED', 'MIN_BID')) AND COALESCE(reserved, 0)=0 ORDER BY last_seen DESC",
+        (qkey, grp, since, exclude_id))
+    comps = []
+    for price, condition, url, title, city in rows:
+        bucket = condition_bucket(condition)
+        if bucket == "broken" or not price or float(price) <= 0 or BUNDLE_RE.search(str(title or "")):
+            continue
+        comps.append({"price": float(price), "bucket": bucket, "condition": condition, "url": url, "title": title, "city": city})
+    return comps
+
+
+def learn_condition_factors(db, since):
+    """How much more (less) a condition asks than all listings of the same model, as a median over models."""
+    rows = db.execute(
+        "SELECT qkey, grp, price, item_condition FROM listings WHERE last_seen>=? AND grp NOT IN ('unknown', 'all', 'other') "
+        "AND (price_type IS NULL OR price_type IN ('FIXED', 'MIN_BID')) AND COALESCE(reserved, 0)=0", (since,)).fetchall()
+    groups = {}
+    for qkey, grp, price, condition in rows:
+        groups.setdefault((qkey, grp), []).append((float(price or 0), condition_bucket(condition)))
+    ratios = {bucket: [] for bucket in DEFAULT_CONDITION_FACTORS}
+    for comps in groups.values():
+        everything = _robust([price for price, _bucket in comps])
+        if len(everything) < 8:
+            continue
+        middle = statistics.median(everything)
+        for bucket in ratios:
+            same = _robust([price for price, kind in comps if kind == bucket])
+            if len(same) >= 4:
+                ratios[bucket].append(statistics.median(same) / middle)
+    return {bucket: round(min(1.4, max(0.7, statistics.median(values))), 3) if len(values) >= 5 else DEFAULT_CONDITION_FACTORS[bucket]
+            for bucket, values in ratios.items()}
+
+
+def market_estimate(q, price, bucket, comps, eu, new, factors, cfg):
+    """Market value of one listing in its condition. Pure: no network, no database.
+
+    comps: nl_comparables(); eu: {"value", "count", "domains", "confidence", "spread"} of used offers outside
+    Marktplaats; new: {"price", "sources"} of a solid new price in shops (or None values); factors: condition factors.
+    """
+    settings = cfg.get("market_blend") or {}
+    min_same = int(settings.get("min_same_condition", 5))
+    min_all = int(settings.get("min_comparables", 6))
+    agreement_gap = float(settings.get("agreement_gap", 0.30))
+    known_bucket = bucket in DEFAULT_CONDITION_FACTORS
+    factor = float(factors.get(bucket, DEFAULT_CONDITION_FACTORS.get(bucket, 1.0))) if known_bucket else 1.0
+    everything = _robust([comp["price"] for comp in comps])
+    same = _robust([comp["price"] for comp in comps if comp["bucket"] == bucket]) if known_bucket else []
+    nl = None
+    if len(same) >= min_same:
+        nl = {"value": statistics.median(same), "count": len(same), "basis": "same", "prices": same}
+    elif len(everything) >= min_all:
+        nl = {"value": statistics.median(everything) * factor, "count": len(everything), "basis": "all", "prices": everything}
+    if nl:
+        prices = nl["prices"]
+        middle = statistics.median(prices)
+        nl["spread"] = round((_quantile(prices, 0.75) - _quantile(prices, 0.25)) / middle, 3) if len(prices) >= 4 and middle else None
+        nl["cheaper_than"] = round(sum(1 for other in prices if other > price) / len(prices), 3)
+        # Evidence for the card: listings in the same condition, closest to the typical price.
+        pool = [comp for comp in comps if comp.get("url") and (nl["basis"] == "all" or comp["bucket"] == bucket)]
+        nl["examples"] = [{"price": comp["price"], "condition": comp.get("condition"), "url": comp["url"],
+                           "title": str(comp.get("title") or "")[:120], "city": comp.get("city")}
+                          for comp in sorted(pool, key=lambda comp: abs(comp["price"] - middle))[:5]]
+    # Used offers abroad mix conditions, like "all listings": the same condition factor applies.
+    eu_value = float(eu["value"]) * factor if eu and eu.get("value") else None
+    method, value, agree = None, None, None
+    if nl and eu_value:
+        agree = abs(nl["value"] - eu_value) / min(nl["value"], eu_value) <= agreement_gap
+        if agree:
+            weight_nl, weight_eu = math.sqrt(nl["count"]), math.sqrt(max(1, int(eu.get("count") or 1)))
+            value = (nl["value"] * weight_nl + eu_value * weight_eu) / (weight_nl + weight_eu)
+        else:
+            value = min(nl["value"], eu_value)  # the markets disagree: the lower one is what is safe to count on
+        method = "nl+eu"
+    elif nl:
+        value, method = nl["value"], "nl"
+    elif eu_value:
+        value, method = eu_value, "eu"
+    new_price = float(new["price"]) if new and new.get("price") else None
+    capped = False
+    cap_share = NEW_PRICE_CAPS.get(bucket, NEW_PRICE_CAPS["used"])
+    if value and new_price and value > new_price * cap_share:
+        value, capped = new_price * cap_share, True
+    if not value and new_price:
+        rate = float(q.get("new_resale_factor", cfg.get("profitability", {}).get("new_resale_factor", 0.62)))
+        value, method = new_price * rate * cap_share / NEW_PRICE_CAPS["used"], "new"
+    spread = nl.get("spread") if nl else (eu.get("spread") if eu else None)
+    if method == "nl+eu":
+        confidence = "high" if agree and nl["count"] >= 6 and (nl["spread"] is None or nl["spread"] <= 0.6) else "medium"
+    elif method == "nl":
+        solid_sample = nl["count"] >= 10 and nl["spread"] is not None and nl["spread"] <= 0.5
+        confidence = "high" if solid_sample and (new_price or nl["count"] >= 15) else "medium"
+    elif method == "eu":
+        confidence = eu.get("confidence") if eu.get("confidence") in ("high", "medium") else "low"
+    elif method == "new":
+        confidence = "retail"
+    else:
+        confidence = "none"
+    return {
+        "value": round(value, 2) if value else None, "method": method, "confidence": confidence,
+        "condition": bucket if known_bucket else None, "factor": factor, "agree": agree, "capped": capped, "spread": spread,
+        "nl": {key: (round(nl[key], 2) if key == "value" else nl[key]) for key in ("value", "count", "basis", "spread", "cheaper_than", "examples")} if nl else None,
+        "eu": {"value": round(float(eu["value"]), 2), "count": int(eu.get("count") or 0), "domains": int(eu.get("domains") or 0)} if eu_value else None,
+        "new": {"price": round(new_price, 2), "sources": int((new or {}).get("sources") or 0)} if new_price else None,
+        "samples": (nl["count"] if nl else 0) + (int(eu.get("count") or 0) if eu_value else 0),
+    }
+
+
+def market_reason(estimate):
+    """One line for the card: what the value rests on."""
+    parts = []
+    condition = CONDITION_LABEL.get(estimate.get("condition") or "", "")
+    nl, eu, new = estimate.get("nl"), estimate.get("eu"), estimate.get("new")
+    if nl:
+        label = f"«{condition}» " if nl["basis"] == "same" and condition else ""
+        parts.append(f"{label}на Marktplaats обычно €{nl['value']:.0f} ({nl['count']} объявл.)")
+    if eu:
+        parts.append(f"б/у в Европе €{eu['value']:.0f} ({eu['count']})")
+    if new:
+        parts.append(f"новый в магазинах €{new['price']:.0f}")
+    if estimate.get("capped"):
+        parts.append("оценка ограничена ценой нового")
+    return "; ".join(parts)
+
+
 class RateLimiter:
     """Thread-safe minimum interval between requests to one host (politeness without fixed sleeps)."""
 
@@ -274,68 +462,119 @@ def fetch_marktplaats_v2(cfg, query, pages):
     return out
 
 
+# Marktplaats files accessories, games and parts in their own categories ("Hoesjes en Frontjes",
+# "Games | Sony PlayStation 5", "Toebehoren en Onderdelen", "Laptop-opladers"). A listing filed there is
+# not the product itself, unless that category is the one the search is mostly about (bags, watches).
+ACCESSORY_CATEGORY_RE = re.compile(
+    r"hoesjes|hoezen|toebehoren|onderdelen|accessoires|opladers|toetsenborden|accu'?s|batterijen|beautycases|"
+    r"hartslagmeters|kabels|screenprotectors|(?:^|\|\s*)games\b", re.I)
+# "Gezocht: PS5" / "Inkoop iPhones" / "Wij kopen uw MacBook": someone who wants to buy, not an offer.
+WANTED_RE = re.compile(r"(?:^|[\s:|(\[-])(?:gezocht|gevraagd|ik zoek|wij zoeken|zoek ik|inkoop|opkoper|opkopers|wij kopen|ik koop|kopen gevraagd|te koop gevraagd)(?:$|[\s:!.,|)\]-])", re.I)
+SEARCH_PAGE_SIZE = 30  # the search API returns at most 30 listings per page, whatever limit is asked
+
+
+class MarktplaatsRefused(Exception):
+    """Marktplaats answered 403/429: it limits this scanner for now."""
+
+
+# Set at the first refusal: no further search requests this run (more requests would prolong the block).
+MARKTPLAATS_BLOCKED = threading.Event()
+
+
+def _search_page(params):
+    """One page of the Marktplaats search, with each listing's category name and whether it is a main one."""
+    if MARKTPLAATS_BLOCKED.is_set():
+        raise MarktplaatsRefused("Marktplaats ограничил запросы в этом запуске")
+    req = urllib.request.Request(API + "?" + urllib.parse.urlencode(params), headers=HEADERS)
+    MARKTPLAATS_LIMITER.wait()
+    try:
+        with urllib.request.urlopen(req, timeout=25) as response:
+            data = json.load(response)
+    except urllib.error.HTTPError as error:
+        if error.code in (403, 429):
+            MARKTPLAATS_BLOCKED.set()
+            raise MarktplaatsRefused(f"HTTP {error.code}") from error
+        raise
+    labels, dominant, parents = {}, set(), {}
+    for facet in data.get("facets") or []:
+        if isinstance(facet, dict) and facet.get("key") == "RelevantCategories":
+            for category in facet.get("categories") or []:
+                if not isinstance(category, dict):
+                    continue
+                labels[category.get("id")] = str(category.get("label") or "")
+                parents[category.get("id")] = category.get("parentId")
+                if category.get("dominant"):
+                    dominant.add(category.get("id"))
+    items = [item for item in (data.get("listings") or []) if isinstance(item, dict)]
+    for item in items:
+        item["_category_label"] = labels.get(item.get("categoryId"))
+        item["_category_main"] = item.get("categoryId") in dominant
+    main_parents = {parents.get(category) for category in dominant if parents.get(category)}
+    return items, (main_parents.pop() if len(main_parents) == 1 else None)
+
+
+def _listing_age_hours(item):
+    posted = parse_listing_datetime(item.get("date"))
+    return None if posted is None else (datetime.now(timezone.utc) - posted).total_seconds() / 3600
+
+
 def fetch_query(cfg, q, pages):
-    """Search several wording/model-code variants, then deduplicate by Marktplaats ID."""
+    """All of Marktplaats (no distance limit when nationwide), with as few requests as possible:
+
+    1. newest first, until the listings are older than the previous run (one page when runs are frequent);
+    2. cheapest first, one page for the main term: the lowest asking prices, where the deals are.
+    Both start at the category's minimum price, so cases, cables and games for €5 do not fill the pages,
+    and once the main category is known (PlayStation 5 -> "Spelcomputers en Games") the search stays in it.
+    Extra wordings get one newest page each, at most `max_variants` of them.
+    """
+    search = cfg.get("search") or {}
     terms = list(q.get("search_variants") or [q["query"]])
     terms.extend(q.get("ai_search_variants") or [])
     terms = list(dict.fromkeys(str(term).strip() for term in terms if str(term).strip()))
-    out = []
-    seen = set()
-    for term in terms:
-        term_pages = min(pages, int(q.get("variant_pages", 1))) if len(terms) > 1 else pages
-        params = {
-            "query": term,
-            "limit": 100, "offset": 0,
-            "sortBy": "SORT_INDEX", "sortOrder": "DECREASING",
-            "searchInTitleAndDescription": "true",
-        }
+    terms = terms[:1 + int(search.get("max_variants", 3))]
+    # Listings newer than this were missed by no earlier run: set per run from the time of the last scan.
+    lookback_hours = float(cfg.get("_newest_lookback_hours") or search.get("newest_lookback_hours", 48))
+    min_price = float(q.get("min_price", 0) or 0)
+    out, seen = [], set()
+    for index, term in enumerate(terms):
+        main_term = index == 0
+        newest_pages = max(1, int(pages if main_term else search.get("variant_pages", 1)))
+        cheap_pages = int(search.get("cheapest_pages", 1)) if main_term else int(search.get("variant_cheapest_pages", 0))
+        base = {"query": term, "limit": SEARCH_PAGE_SIZE, "searchInTitleAndDescription": "true"}
+        if min_price > 0:
+            base["attributeRanges[]"] = f"PriceCents:{int(min_price * 100)}:null"
         if not cfg.get("nationwide_search"):
-            params["postcode"] = cfg["postcode"]
-            params["distanceMeters"] = int(cfg["distance_km"] * 1000)
+            base["postcode"] = cfg["postcode"]
+            base["distanceMeters"] = int(cfg["distance_km"] * 1000)
+        result, l1 = [], q.get("l1_category")
         try:
-            result = []
-            for page in range(term_pages):
-                params["offset"] = page * 100
-                req = urllib.request.Request(API + "?" + urllib.parse.urlencode(params), headers=HEADERS)
-                MARKTPLAATS_LIMITER.wait()
-                with urllib.request.urlopen(req, timeout=25) as response:
-                    data = json.load(response)
-                items = data.get("listings") or []
-                result.extend(items)
-                if len(items) < 100:
-                    break
-            postcode = str(cfg.get("postcode") or "").strip().upper()
-            valid_full_postcode = bool(re.fullmatch(r"\d{4}[A-Z]{2}", postcode))
-            if not result and valid_full_postcode:
-                result = fetch_marktplaats_v2(cfg, term, term_pages)
-            elif result and q.get("search_price_sorted"):
-                # Supplement relevance-ranked results with the cheapest local listings.
-                try:
-                    price_params = dict(params)
-                    price_params["sortBy"] = "PRICE"
-                    price_params["sortOrder"] = "INCREASING"
-                    for page in range(term_pages):
-                        price_params["offset"] = page * 100
-                        price_req = urllib.request.Request(API + "?" + urllib.parse.urlencode(price_params), headers=HEADERS)
-                        MARKTPLAATS_LIMITER.wait()
-                        with urllib.request.urlopen(price_req, timeout=25) as response:
-                            price_data = json.load(response)
-                        price_items = price_data.get("listings") or []
-                        result.extend(price_items)
-                        if len(price_items) < 100:
+            for sort_by, sort_order, max_pages in (("SORT_INDEX", "DECREASING", newest_pages), ("PRICE", "INCREASING", cheap_pages)):
+                for page in range(max_pages):
+                    params = {**base, "sortBy": sort_by, "sortOrder": sort_order, "offset": page * SEARCH_PAGE_SIZE}
+                    if l1:
+                        params["l1CategoryId"] = l1
+                    items, learned_l1 = _search_page(params)
+                    l1 = l1 or learned_l1
+                    result.extend(items)
+                    if len(items) < SEARCH_PAGE_SIZE:
+                        break
+                    # Newest first: once this page reaches listings older than the previous run, the rest was seen.
+                    if sort_by == "SORT_INDEX":
+                        ages = [age for age in (_listing_age_hours(item) for item in items) if age is not None]
+                        if ages and max(ages) > lookback_hours:
                             break
-                except Exception as price_error:
-                    log(f"[{q.get('key', 'search')}] price-sorted search warning for '{term}': {price_error}")
-            if result and q.get("search_v2") and valid_full_postcode:
+        except MarktplaatsRefused:
+            if not result and not out:
+                raise
+            log(f"[{q.get('key', 'search')}] Marktplaats ограничил запросы — беру то, что уже получено")
+        except Exception as error:
+            if result:
+                log(f"[{q.get('key', 'search')}] search warning for '{term}': {type(error).__name__}")
+            elif not out:
                 try:
-                    result.extend(fetch_marktplaats_v2(cfg, term, term_pages))
-                except Exception as v2_error:
-                    log(f"[{q.get('key', 'search')}] v2 price search warning for '{term}': {v2_error}")
-        except Exception as legacy_error:
-            try:
-                result = fetch_marktplaats_v2(cfg, term, term_pages)
-            except Exception:
-                raise legacy_error
+                    result = fetch_marktplaats_v2(cfg, term, min(pages, 2))
+                except Exception:
+                    raise error
         for item in result:
             listing_id = str(item.get("itemId") or item.get("id") or "")
             if listing_id and listing_id in seen:
@@ -343,7 +582,10 @@ def fetch_query(cfg, q, pages):
             if listing_id:
                 seen.add(listing_id)
             out.append(item)
+        if MARKTPLAATS_BLOCKED.is_set():
+            break
     return out
+
 
 def extract_image_url(l):
     """Best-effort extraction of a public listing image from Marktplaats response."""
@@ -433,6 +675,9 @@ def parse_listing(l):
     seller = l.get("sellerInformation") if isinstance(l.get("sellerInformation"), dict) else {}
     return {
         "seller_id": str(seller.get("sellerId") or "") or None,
+        # Marktplaats category of the listing (from the search facets): accessories have their own.
+        "category_label": l.get("_category_label") or None,
+        "category_main": bool(l.get("_category_main")),
         "id": str(l.get("itemId") or l.get("id") or ""),
         "title": l.get("title") or "",
         "text": text,
@@ -668,6 +913,12 @@ def primary_rejection(q, it, cfg):
         return "distance"
     if it.get("external_link") or has_external_website_link(it.get("description") or ""):
         return "external_link"
+    if WANTED_RE.search(str(it.get("title") or "")):
+        return "title"
+    # Filed under cases, parts, chargers or games: not the product itself.
+    if it.get("category_label") and not it.get("category_main") and ACCESSORY_CATEGORY_RE.search(it["category_label"]) \
+            and not q.get("allow_accessories"):
+        return "accessory"
     searchable_text = it.get("text") or it.get("title") or ""
     title_field = str(it.get("title") or "")
     if not title_matches_query(q, searchable_text if q.get("match_description") else title_field):
@@ -2440,6 +2691,8 @@ def run_once(cfg, db, dry=False):
     def fetch_with_retry(search_q, pages):
         try:
             return fetch_query(cfg, search_q, pages), 0
+        except MarktplaatsRefused:
+            raise  # retrying into a block only makes it last longer; the next run starts with this category
         except Exception as first_error:
             if not re.search(r"\b(403|429|503)\b|timed out|reset", str(first_error)):
                 raise
@@ -2448,6 +2701,11 @@ def run_once(cfg, db, dry=False):
             time.sleep(float(cfg.get("rate_limit_backoff_seconds", 30)))
             return fetch_query(cfg, search_q, pages), 1
 
+    MARKTPLAATS_BLOCKED.clear()
+    last_run = db.execute("SELECT MAX(finished_at) FROM scan_runs").fetchone()[0]
+    since_last_hours = (now - int(last_run)) / 3600 if last_run else None
+    # Newest-first stops at listings older than the previous run (+1 h margin), at most 48 h back.
+    cfg = {**cfg, "_newest_lookback_hours": min(48.0, max(1.5, since_last_hours + 1)) if since_last_hours is not None else 48.0}
     fetch_started = time.monotonic()
     fetched = {}
     workers = max(1, int(cfg.get("fetch_workers", 3)))
@@ -2461,6 +2719,7 @@ def run_once(cfg, db, dry=False):
             except Exception as exc:
                 fetched[futures[future]] = ([], exc)
     metrics["fetchSeconds"] = round(time.monotonic() - fetch_started, 1)
+    metrics["marktplaatsRefused"] = MARKTPLAATS_BLOCKED.is_set()
 
     for q, _search_q, _pages in fetch_plan:
         qkey = q["key"]
@@ -2647,6 +2906,8 @@ def run_once(cfg, db, dry=False):
     max_spread = float(cfg.get("max_price_spread", 0.8))
     auth_cfg = cfg.get("authenticity") or {}
     auth_budget = {"left": int(auth_cfg.get("ai_max_per_run", 6))}
+    condition_factors = learn_condition_factors(db, window)
+    metrics["conditionFactors"] = condition_factors
     for q, candidates, ai_decisions in pending_evaluations:
         qkey = q["key"]
         auth_context = authenticity_context(candidates)
@@ -2654,9 +2915,10 @@ def run_once(cfg, db, dry=False):
             metrics["candidates"] += 1
             ai_decision = ai_decisions.get(listing_id)
             ai_confident = bool(ai_decision and ai_decision.get("confidence", 0) >= 0.90)
-            # Marktplaats prices are context only (shown to the user), never the market value.
             context_group = None if group in ("all", "other") else group
             marketplace_prices = [] if group == "unknown" else market_price_samples(db, qkey, context_group, listing_id, window)
+            # What other sellers ask for the same model, with the condition of each listing.
+            comps = nl_comparables(db, qkey, group, listing_id, window)
             external = listing_external[listing_id] if listing_id in listing_external else external_by_key.get(external_key(q, group, item))
             valuation = (external or {}).get("valuation") or {}
             stale = bool(external and external.get("stale"))
@@ -2672,34 +2934,48 @@ def run_once(cfg, db, dry=False):
             status, discount, reason = "candidate", None, None
             reference, reference_type, valuation_price, sample_count = None, "insufficient_data", None, used_count
             new_price = new_value
-            if external and not stale and market_value:
-                reference_type = "external_used"
-                valuation_price = valuation.get("conservative_value") or market_value
-            elif external and not stale and new_value and len(new_domains) >= 2:
+            # Three anchors: the new price in shops, Marktplaats listings of the same model in the same condition,
+            # used offers abroad. A new price counts when two shops (or the brand's own shop) confirm it.
+            used_domains = {offer.get("domain") for offer in offers if offer.get("segment") == "used"}
+            fresh_external = bool(external and not stale)
+            new_official = any(offer.get("official") for offer in offers if offer.get("segment") == "new")
+            new_anchor = new_value if fresh_external and new_value and (len(new_domains) >= 2 or new_official) else None
+            new_sources = len(new_domains)
+            static_reference = find_retail_reference(q, group, retail_references, cfg) if group != "unknown" else None
+            if not new_anchor and static_reference:
+                new_anchor, new_sources = float(static_reference["new_price_eur"]), 1
+            estimate = market_estimate(
+                q, float(item["price"]), condition_bucket(item.get("item_condition")), comps,
+                {"value": (valuation.get("conservative_value") or market_value) if fresh_external and market_value else None,
+                 "count": used_count, "domains": len(used_domains), "confidence": confidence, "spread": spread},
+                {"price": new_anchor, "sources": new_sources}, condition_factors, cfg)
+            if estimate["method"] in ("nl+eu", "nl", "eu"):
+                reference_type = "market_blend"
+                valuation_price = estimate["value"]
+                confidence = estimate["confidence"]
+                sample_count = estimate["samples"]
+                spread = estimate["spread"]
+                new_price = new_anchor or new_value
+            elif estimate["method"] == "new":
                 reference_type = "new_retail"
-                valuation_price = new_value
-                reference = {"new_price_eur": new_value, "grounded": True, "evidence_count": len(new_domains),
-                             "resale_factor": q.get("new_resale_factor", cfg.get("profitability", {}).get("new_resale_factor", 0.62))}
-            elif group != "unknown":
-                static_reference = find_retail_reference(q, group, retail_references, cfg)
-                if static_reference:
-                    reference_type = "new_retail"
-                    new_price = float(static_reference["new_price_eur"])
-                    valuation_price = new_price
-                    reference = {**static_reference, "grounded": True, "evidence_count": 1}
+                new_price = new_anchor
+                valuation_price = new_anchor
+                reference = {"new_price_eur": new_anchor, "grounded": True, "evidence_count": new_sources,
+                             "resale_factor": round(estimate["value"] / new_anchor, 4)}
 
             economics = None
             market_display_price = None
             if valuation_price is not None:
                 metrics["valued"] += 1
+                metrics["valuedBy"] = {**metrics.get("valuedBy", {}), estimate["method"]: metrics.get("valuedBy", {}).get(estimate["method"], 0) + 1}
                 economics = calculate_resale_economics(q, item["price"], valuation_price, sample_count, reference_type, reference, cfg)
-                market_display_price = market_value if reference_type == "external_used" else economics["expected_resale_price"]
+                market_display_price = estimate["value"] if reference_type == "market_blend" else economics["expected_resale_price"]
                 discount = 1 - item["price"] / market_display_price if market_display_price else None
 
             deal_threshold = float(q.get("threshold", 0.25))
             good_threshold = float(q.get("good_threshold", max(0.12, deal_threshold - 0.08)))
             profitable = bool(economics and economics["profitable"] and economics["estimated_profit"] >= float(q.get("min_deal_profit", 50)))
-            if reference_type == "external_used":
+            if reference_type == "market_blend":
                 if profitable and confidence == "high" and discount is not None and discount >= deal_threshold \
                         and economics["profit_roi"] >= max(0.30, float(q.get("strong_min_roi", 0.30))):
                     status = "strong"
@@ -2713,13 +2989,13 @@ def run_once(cfg, db, dry=False):
                     if previous_status in ("strong", "good"):
                         metrics["demoted"] += 1
                     record_evaluation(db, listing_id, qkey, "rejected",
-                                      "Нет прибыли относительно независимой рыночной цены", now, listing_id in seen_in_search)
+                                      "Нет прибыли относительно рыночной цены", now, listing_id in seen_in_search)
                     if len(rejected_sample) < 150:
                         rejected_sample.append({
                             "listing_id": listing_id, "title": item["title"][:160], "price": item["price"],
-                            "market_value": market_value, "estimated_profit": economics["estimated_profit"] if economics else None,
+                            "market_value": estimate["value"], "estimated_profit": economics["estimated_profit"] if economics else None,
                             "listing_url": item.get("url"), "category_label": q["label"], "category_key": qkey,
-                            "reason": "Нет прибыли после расходов относительно рыночной цены €%.0f" % market_value if market_value else "Нет прибыли",
+                            "reason": "Нет прибыли после расходов относительно рыночной цены €%.0f" % estimate["value"] if estimate["value"] else "Нет прибыли",
                             "image_url": item.get("image_url"),
                         })
                     feed_deals.pop(listing_id, None)
@@ -2727,17 +3003,17 @@ def run_once(cfg, db, dry=False):
                 else:
                     metrics["reviewCandidates"] += 1
                     metrics["candidatePreliminary"] += 1
-                    reason = "Внешних б/у предложений мало: " + (valuation.get("reason") or "оценка предварительная")
+                    reason = "Данных о ценах пока мало: " + (market_reason(estimate) or valuation.get("reason") or "оценка предварительная")
             elif reference_type == "new_retail":
                 evidence = int((reference or {}).get("evidence_count") or 0)
                 if evidence >= 2 and profitable:
                     status = "good"
                     metrics["goodDeals"] += 1
-                    reason = (f"Б/у рынок вне Marktplaats не подтверждён; ориентир — цена нового €{new_price:.0f} "
+                    reason = (f"Б/у цен пока мало; ориентир — цена нового €{new_price:.0f} "
                               f"в {evidence} магазинах × {reference.get('resale_factor', 0.62)}")
                 else:
                     metrics["reviewCandidates"] += 1
-                    reason = "Есть только цена нового товара — нужны независимые цены б/у"
+                    reason = "Есть только цена нового товара — нужны цены б/у, чтобы подтвердить выгоду"
             else:
                 metrics["reviewCandidates"] += 1
                 metrics["candidateNoMarket"] += 1
@@ -2748,19 +3024,18 @@ def run_once(cfg, db, dry=False):
                 elif ai_confident and ai_decision["same_product"] and not ai_decision["comparable"]:
                     reason = "AI определил другую комплектацию или модификацию — цены не смешиваются"
                 else:
-                    reason = "Внешняя оценка рынка в очереди: цены Marktplaats не используются как рыночная стоимость"
+                    reason = "Мало данных о цене: похожих объявлений этой модели пока меньше 6, поиск цен в магазинах в очереди"
 
             # A wide spread means the external offers are not one market.
-            if status in ("strong", "good") and spread is not None and spread > max_spread and reference_type == "external_used":
+            if status in ("strong", "good") and spread is not None and spread > max_spread and reference_type == "market_blend":
                 metrics["strongDeals" if status == "strong" else "goodDeals"] -= 1
                 metrics["reviewCandidates"] += 1
                 metrics["rejectedSpread"] += 1
                 status = "candidate"
-                reason = f"Большой разброс независимых цен ({spread:.0%} от медианы) — оценка ненадёжна"
+                reason = f"Большой разброс цен ({spread:.0%} от медианы) — оценка ненадёжна"
             # One website's asking prices are thin evidence: it needs a solid, consistent sample.
             needs_confirmation = False
-            used_domains = {offer.get("domain") for offer in offers if offer.get("segment") == "used"}
-            if status in ("strong", "good") and reference_type == "external_used" and len(used_domains) < 2 \
+            if status in ("strong", "good") and reference_type == "market_blend" and estimate["method"] == "eu" and len(used_domains) < 2 \
                     and (used_count < int(cfg.get("single_source_min_offers", 5))
                          or spread is None or spread > float(cfg.get("single_source_max_spread", 0.5))):
                 metrics["strongDeals" if status == "strong" else "goodDeals"] -= 1
@@ -2797,8 +3072,8 @@ def run_once(cfg, db, dry=False):
                     status = "candidate"
                     reason = "Проверь подлинность: " + "; ".join(authenticity["reasons"][:2])
             if status in ("strong", "good") and not reason and economics:
-                reason = (f"Цена на {discount:.0%} ниже независимой рыночной цены €{market_value:.0f} "
-                          f"({valuation.get('reason')}); прибыль ≈ €{economics['estimated_profit']:.0f} после торга и комиссий")
+                reason = (f"Цена на {discount:.0%} ниже рынка €{market_display_price:.0f} ({market_reason(estimate)}); "
+                          f"прибыль ≈ €{economics['estimated_profit']:.0f} после торга и комиссий")
             if not reason:
                 reason = "Оценка обновлена"
             previous_status = str((previous_deals.get(listing_id) or {}).get("status") or "")
@@ -2823,7 +3098,7 @@ def run_once(cfg, db, dry=False):
             feed_deals[listing_id] = make_feed_deal(
                 q, item, market_display_price, discount, flags, group, status, sample_count, reason,
                 economics=economics, reference_type=reference_type, new_price=new_price,
-                market_median_price=valuation.get("used_value") if reference_type == "external_used" else None,
+                market_median_price=valuation.get("used_value") if reference_type == "market_blend" else None,
                 market_sources=market_sources,
             )
             checks, next_check = record_evaluation(db, listing_id, qkey, status, reason, now, listing_id in seen_in_search,
@@ -2840,19 +3115,21 @@ def run_once(cfg, db, dry=False):
                 "price_type": item.get("ptype") or previous.get("price_type") or "FIXED",
                 "reserved": False,
                 "market_spread": spread,
-                # Independent valuation, stored separately from the seller's price and Marktplaats context.
-                "market_value": round(float(market_value), 2) if market_value else None,
+                # Market value from the three anchors (see market_basis), in this listing's condition.
+                "market_value": estimate["value"] if reference_type == "market_blend" else None,
+                "market_basis": {key: estimate[key] for key in ("method", "confidence", "condition", "factor", "agree", "capped", "nl", "eu", "new")}
+                    if estimate["method"] else None,
                 "used_price": valuation.get("used_value"),
                 "refurbished_price": valuation.get("refurbished_value"),
                 "external_sources": int(valuation.get("source_count") or 0),
-                "external_domains": int(valuation.get("domain_count") or 0),
+                "external_domains": int(valuation.get("domain_count") or 0) + (1 if estimate["nl"] else 0),
                 "market_checked_at": checked_iso,
                 "market_stale": stale,
                 "valuation_rules": VALUATION_RULES,
                 "needs_confirmation": needs_confirmation,
-                "valuation_reason": valuation.get("reason") or None,
+                "valuation_reason": market_reason(estimate) or valuation.get("reason") or None,
                 "market_confidence": ("high" if confidence == "high" else "preliminary" if confidence == "medium" else "none")
-                    if reference_type == "external_used" else ("retail_proxy" if reference_type == "new_retail" else "none"),
+                    if reference_type == "market_blend" else ("retail_proxy" if reference_type == "new_retail" else "none"),
                 "marktplaats_median": round(_market_median(marketplace_prices), 2) if marketplace_prices else None,
                 "marktplaats_samples": len(marketplace_prices),
                 "match_level": ("variant" if (ai_confident and ai_decision["same_product"] and not ai_decision["comparable"])
