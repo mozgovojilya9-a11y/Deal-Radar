@@ -948,6 +948,10 @@ def primary_rejection(q, it, cfg):
         return "price_range"
     if not cfg.get("nationwide_search") and it.get("dist_km") is not None and it["dist_km"] > cfg["distance_km"] + 1:
         return "distance"
+    # Paid business ads (Admarkt, ids "a…"): Catawiki auctions with a token start price, shops at retail
+    # prices and rentals. Deals come from private sellers.
+    if BUSINESS_AD_ID_RE.fullmatch(str(it.get("id") or "")):
+        return "commercial"
     if it.get("external_link") or has_external_website_link(it.get("description") or ""):
         return "external_link"
     if WANTED_RE.search(str(it.get("title") or "")) or RENTAL_RE.search(str(it.get("title") or "")):
@@ -1015,6 +1019,7 @@ def cached_listing_rejected(q, deal, cfg):
     return primary_rejection(q, cached_listing_item(deal), cfg) is not None
 
 
+BUSINESS_AD_ID_RE = re.compile(r"a\d{6,}")
 # "2x MacBook", "3 stuks", "partij", "lot van 5": one price for several items is not comparable.
 MULTI_ITEM_RE = re.compile(r"^\s*(?:[2-9]|1\d)\s*x\s|(?:^|\s)(?:[2-9]|[1-9]\d{1,2})\s*(?:stuks|st\.)(?:\s|$)|\bpartij\b|\blot\s+(?:van\s+)?\d|\bbulk\b", re.I)
 
@@ -2478,7 +2483,7 @@ def build_funnel(metrics, catalog_new):
                                                   "rejectedExternalLink", "rejectedDistance")}
     labels = {"rejectedTitle": "другая модель / название", "rejectedAccessory": "аксессуар", "aiRejected": "AI: не тот товар",
               "rejectedPriceRange": "ниже порога категории",
-              "rejectedPriceType": "bieden / тип цены", "rejectedInvalid": "некорректные, лоты", "rejectedExternalLink": "ссылка на внешний сайт",
+              "rejectedPriceType": "bieden / тип цены", "rejectedInvalid": "некорректные, лоты", "rejectedExternalLink": "реклама магазинов, аукционы, ссылки на сайты",
               "rejectedDistance": "вне радиуса"}
     unique = metrics.get("unique", 0)
     status_ok = unique - metrics.get("rejectedReserved", 0)
@@ -2881,7 +2886,7 @@ def run_once(cfg, db, dry=False):
                     ai_mismatch_examples.append(f"{item.get('title', '')[:70]} €{item.get('price')} — "
                                                 f"{str(ai_decision.get('reason') or '')[:110]}")
                 metric = {
-                    "title": "rejectedTitle", "external_link": "rejectedExternalLink",
+                    "title": "rejectedTitle", "external_link": "rejectedExternalLink", "commercial": "rejectedExternalLink",
                     "invalid": "rejectedInvalid",
                     "price_type": "rejectedPriceType", "price_range": "rejectedPriceRange",
                     "distance": "rejectedDistance", "ai_mismatch": "aiRejected",

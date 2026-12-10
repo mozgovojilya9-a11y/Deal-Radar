@@ -95,6 +95,13 @@ class SavedListingRulesTest(unittest.TestCase):
         self.assertTrue(bot.cached_listing_rejected(IPHONE, self.saved("iphone 16  zwrat    256gb 57  stuks", 684.99), self.CFG))
         self.assertFalse(bot.cached_listing_rejected(self.JBL, self.saved("JBL Partybox 310"), self.CFG))
 
+    def test_business_ads_are_not_private_offers(self):
+        # Marktplaats' paid business ads (Admarkt, ids "a…"): Catawiki auctions, shops at retail, rentals.
+        shop = {"id": "a1531828481", "title": "Fire Emblem Fortunes Weave - Nintendo Switch 2", "price": 139.99, "ptype": "FIXED"}
+        self.assertEqual(bot.primary_rejection(self.JBL | {"include_any": ["switch"]}, shop, self.CFG), "commercial")
+        self.assertTrue(bot.cached_listing_rejected(self.JBL, self.saved("JBL PartyBox 310", listing_id="a1535267223"), self.CFG))
+        self.assertIsNone(bot.primary_rejection(self.JBL, {"id": "m2475", "title": "JBL Partybox 310", "price": 250.0, "ptype": "FIXED"}, self.CFG))
+
     def test_a_saved_auction_is_a_bid(self):
         item = bot.cached_listing_item(self.saved("Tissot - Chemin Des Tourelles Powermatic 80 - Zonder minimumprijs", 90.0))
         self.assertEqual(item["ptype"], "MIN_BID")
