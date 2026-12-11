@@ -1144,5 +1144,51 @@
     "grounding_per_day": 150,
     "tavily_per_run": 1,
     "tavily_per_day": 20
+  },
+  "discovery": {
+    "enabled": true,
+    "max_requests": 18,
+    "lookups_per_run": 5,
+    "seed_pages": 2,
+    "max_pages_per_section": 4,
+    "lookup_days": 4,
+    "external_per_run": 6,
+    "defaults": {
+      "min_price": 50,
+      "min_profit_eur": 20,
+      "min_roi": 0.3,
+      "min_deal_profit": 20,
+      "threshold": 0.25,
+      "min_liquidity": 8,
+      "max_price_spread": 0.45,
+      "counterfeit_risk": "medium",
+      "exclude_regex": ["\\bair\\s?pods?\\b(?!\\s*max)", "\\bapple\\s+watch\\b", "\\bdyson\\b"]
+    },
+    "categories": {
+      "mp-phones": {"label": "Телефоны других моделей", "capacity_matters": true},
+      "mp-tablets": {"label": "Планшеты и e-readers", "capacity_matters": true, "screen_matters": true},
+      "mp-computers": {"label": "Ноутбуки, компьютеры и мониторы", "capacity_matters": true, "screen_matters": true},
+      "mp-pc-parts": {"label": "Видеокарты и процессоры", "kind": "pc_parts"},
+      "mp-consoles": {"label": "Другие консоли и VR"},
+      "mp-audio": {"label": "Наушники, колонки и проекторы"},
+      "mp-photo": {"label": "Фото, видео и дроны"},
+      "mp-home": {"label": "Кофемашины и техника для дома"},
+      "mp-lego": {"label": "LEGO", "kind": "lego"}
+    },
+    "sections": [
+      {"key": "telecom", "l1": 820, "map": {"1953": "mp-phones", "841": "mp-phones", "837": "mp-phones", "2897": "mp-phones",
+        "834": "mp-phones", "843": "mp-phones", "836": "mp-phones", "1632": "mp-phones", "1956": "mp-audio"}},
+      {"key": "audio-photo", "l1": 31, "map": {"38": "mp-audio", "37": "mp-audio", "3053": "mp-audio", "2668": "mp-audio",
+        "1132": "mp-audio", "487": "mp-photo", "495": "mp-photo", "3057": "mp-photo", "2834": "mp-photo", "1131": "mp-photo"}},
+      {"key": "computers", "l1": 322, "map": {"339": "mp-computers", "325": "mp-computers", "324": "mp-computers",
+        "336": "mp-computers", "2842": "mp-computers", "3017": "mp-computers", "333": "mp-computers", "353": "mp-pc-parts",
+        "343": "mp-pc-parts", "2722": "mp-tablets", "2844": "mp-tablets", "2723": "mp-tablets", "2620": "mp-tablets"}},
+      {"key": "consoles", "l1": 356, "map": {"2954": "mp-consoles", "2943": "mp-consoles", "2946": "mp-consoles",
+        "3246": "mp-consoles", "2955": "mp-consoles", "2894": "mp-consoles", "2896": "mp-consoles", "2945": "mp-consoles",
+        "1743": "mp-consoles"}},
+      {"key": "home", "l1": 537, "map": {"545": "mp-home", "556": "mp-home", "554": "mp-home", "543": "mp-home",
+        "3177": "mp-home", "3166": "mp-home", "3181": "mp-home"}},
+      {"key": "lego", "l1": 565, "query": "lego", "start_page": 0, "map": {"611": "mp-lego", "2157": "mp-lego"}}
+    ]
   }
 }

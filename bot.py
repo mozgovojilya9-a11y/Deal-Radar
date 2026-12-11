@@ -16,6 +16,7 @@ import threading
 import statistics
 import sys
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -348,10 +349,16 @@ def market_estimate(q, price, bucket, comps, eu, new, factors, cfg):
     everything = _robust([comp["price"] for comp in comps])
     same = _robust([comp["price"] for comp in comps if comp["bucket"] == bucket]) if known_bucket else []
     nl = None
-    if len(same) >= min_same:
+    # A model listed fewer than min_liquidity times in the market window does not sell often enough to count
+    # on a quick resale: it gets no Marktplaats value.
+    liquid = len(comps) >= int(q.get("min_liquidity", 0) or 0)
+    if liquid and len(same) >= min_same:
         nl = {"value": statistics.median(same), "count": len(same), "basis": "same", "prices": same}
-    elif len(everything) >= min_all:
+    elif liquid and len(everything) >= min_all:
         nl = {"value": statistics.median(everything) * factor, "count": len(everything), "basis": "all", "prices": everything}
+    # A model found by browsing is valued only where it sells: prices abroad or in shops never stand in for that.
+    if q.get("discovery") and not nl:
+        eu, new = None, None
     if nl:
         prices = nl["prices"]
         middle = statistics.median(prices)
@@ -826,6 +833,9 @@ def age_hours(s):
 
 def model_group_for(q, title, text):
     """Model group from the title first: descriptions often mention other models ("geen Switch 2")."""
+    if isinstance(q, dict) and q.get("discovery"):
+        identity = discovery_identity(q, title)
+        return identity["key"] if identity else "unknown"
     group = group_of(q, title)
     if group in ("unknown", "other") and q.get("match_description") and text and text != title:
         group = group_of(q, text)
@@ -866,6 +876,601 @@ def group_of(q, text):
     if group_type == "model_required" or q.get("strict_group") or q.get("group_regex"):
         return "-".join(found) if found else "unknown"
     return "-".join(found) if found else "other"
+
+# ---------------------------------------------------------------------------
+# Discovery model key: a listing found by browsing a whole Marktplaats section has no configured category, so
+# its model comes from the title: brand plus the words that name the model ("samsung-a55-128gb",
+# "sony-wh1000xm4", "nintendo-oled-switch", "lego-75192"). Listings with the same key are one market.
+# A key is never guessed: no brand or no model in the title means no key, and such a listing is not valued.
+# ---------------------------------------------------------------------------
+DISCOVERY_BRANDS = (
+    ("apple", r"apple"), ("samsung", r"samsung"), ("google", r"google"), ("sony", r"sony"),
+    ("nintendo", r"nintendo"), ("microsoft", r"microsoft"), ("xiaomi", r"xiaomi|redmi|poco"),
+    ("oneplus", r"one\s?plus"), ("huawei", r"huawei"), ("honor", r"honor"), ("oppo", r"oppo"),
+    ("motorola", r"motorola|moto"), ("nokia", r"nokia"), ("nothing", r"nothing(?=\s+(?:phone|ear|headphone))"),
+    ("fairphone", r"fairphone"), ("asus", r"asus"), ("lenovo", r"lenovo"), ("dell", r"dell|alienware"),
+    ("hp", r"hp|hewlett\s?packard"), ("acer", r"acer"), ("msi", r"msi"), ("lg", r"lg"), ("philips", r"philips"),
+    ("bose", r"bose"), ("sennheiser", r"sennheiser"), ("jbl", r"jbl"), ("marshall", r"marshall"), ("sonos", r"sonos"),
+    ("bang-olufsen", r"bang\s*(?:&|en|and)?\s*olufsen|beoplay|beosound"), ("beats", r"beats"),
+    ("ultimate-ears", r"ultimate\s+ears"), ("canon", r"canon"), ("nikon", r"nikon"), ("fujifilm", r"fujifilm|fuji"),
+    ("panasonic", r"panasonic|lumix"), ("olympus", r"olympus|om\s?system"), ("leica", r"leica"),
+    ("ricoh", r"ricoh|pentax"), ("sigma", r"sigma"), ("tamron", r"tamron"), ("samyang", r"samyang"),
+    ("viltrox", r"viltrox"), ("gopro", r"gopro"), ("insta360", r"insta\s?360"), ("dji", r"dji"), ("garmin", r"garmin"),
+    ("amazon", r"amazon"), ("kobo", r"kobo"), ("pocketbook", r"pocketbook"), ("meta", r"meta|oculus"),
+    ("valve", r"valve"), ("pico", r"pico"), ("synology", r"synology"), ("wd", r"western\s+digital|wd"),
+    ("seagate", r"seagate"), ("crucial", r"crucial"), ("kingston", r"kingston"), ("bambu-lab", r"bambu(?:\s?lab)?"),
+    ("prusa", r"prusa"), ("creality", r"creality"), ("elegoo", r"elegoo"), ("anycubic", r"anycubic"),
+    ("epson", r"epson"), ("benq", r"benq"), ("xgimi", r"xgimi"), ("optoma", r"optoma"), ("nebula", r"nebula|anker"),
+    ("delonghi", r"de\s?'?\s?longhi"), ("sage", r"sage|breville"), ("jura", r"jura"), ("krups", r"krups"),
+    ("siemens", r"siemens"), ("melitta", r"melitta"), ("nespresso", r"nespresso"), ("gaggia", r"gaggia"),
+    ("rancilio", r"rancilio"), ("lelit", r"lelit"), ("la-marzocco", r"la\s+marzocco"), ("kitchenaid", r"kitchen\s?aid"),
+    ("kenwood", r"kenwood"), ("bosch", r"bosch"), ("smeg", r"smeg"), ("vitamix", r"vitamix"),
+    ("thermomix", r"thermomix|vorwerk"), ("ninja", r"ninja"), ("tefal", r"tefal"), ("moulinex", r"moulinex"),
+    ("cosori", r"cosori"), ("dyson", r"dyson"), ("miele", r"miele"), ("roborock", r"roborock"),
+    ("irobot", r"irobot|roomba"), ("ecovacs", r"ecovacs|deebot"), ("dreame", r"dreame"), ("rowenta", r"rowenta"),
+    ("karcher", r"karcher"), ("braun", r"braun"), ("oral-b", r"oral[\s-]?b"), ("ghd", r"ghd"), ("shark", r"shark"),
+    ("logitech", r"logitech"), ("razer", r"razer"), ("steelseries", r"steelseries"), ("corsair", r"corsair"),
+    ("hyperx", r"hyperx"), ("blackmagic", r"blackmagic"), ("zoom", r"zoom(?=\s+[hpq]\d)"), ("rode", r"rode"),
+    ("teenage-engineering", r"teenage\s+engineering"), ("wacom", r"wacom"), ("remarkable", r"remarkable"),
+    ("tado", r"tado"),
+)
+_BRAND_RE = [(name, re.compile(r"(?<![a-z0-9])(?:" + pattern + r")(?![a-z0-9])")) for name, pattern in DISCOVERY_BRANDS]
+# A product line names its maker: "iPhone 11" is an Apple, "Pixel 8" a Google.
+FAMILY_BRAND = {
+    "iphone": "apple", "ipad": "apple", "macbook": "apple", "imac": "apple", "mac": "apple", "homepod": "apple",
+    "airpods": "apple", "galaxy": "samsung", "pixel": "google", "playstation": "sony", "xperia": "sony",
+    "xbox": "microsoft", "surface": "microsoft", "thinkpad": "lenovo", "ideapad": "lenovo", "legion": "lenovo",
+    "kindle": "amazon", "quest": "meta", "switch": "nintendo", "zenbook": "asus", "vivobook": "asus",
+    "roomba": "irobot", "deebot": "ecovacs", "lumix": "panasonic", "thermomix": "thermomix", "beoplay": "bang-olufsen",
+}
+# Words a seller may leave out without changing the product: "Samsung A55" is the "Samsung Galaxy A55".
+OPTIONAL_FAMILY = {"galaxy", "eos", "alpha", "lumix", "thinkpad", "geforce", "radeon", "rog", "beoplay", "beosound"}
+FAMILY_WORDS = set(FAMILY_BRAND) - OPTIONAL_FAMILY | {"tab", "watch", "buds", "deck", "tv", "book", "pad"}
+EDITION_WORDS = {"pro", "max", "mini", "plus", "ultra", "lite", "slim", "digital", "disc", "se", "air", "fe", "oled",
+                 "xl", "neo", "edge", "fold", "flip", "classic", "sport", "active", "seriesx", "seriess"}
+# Model names without a number that identify one product of that brand.
+NAMED_MODELS = {
+    "nintendo": {"switch"}, "microsoft": {"seriesx", "seriess"}, "sony": {"portal", "vr2"},
+    "sonos": {"arc", "beam", "one", "move", "roam", "sub", "ace", "five", "ray"},
+    "bose": {"quietcomfort", "soundlink", "revolve", "smart", "ultra"},
+    "kitchenaid": {"artisan", "heavy", "classic"}, "sage": {"barista", "bambino", "oracle", "express", "impress", "touch"},
+    "delonghi": {"dedica", "magnifica", "eletta", "dinamica", "primadonna", "rivelia"},
+    "apple": {"homepod", "duo"}, "asus": {"ally"}, "valve": {"index"}, "bambu-lab": {"a1", "p1s", "p1p", "x1c", "x1"},
+}
+NOISE_WORDS = set("""
+    nieuw nieuwe nieuwstaat new brand used gebruikt tweedehands zgan zo goed als in de het een en of voor te koop tekoop
+    aangeboden gratis verzending verzenden ophalen bezorgen nette net netjes mooie mooi goede goed prima perfect perfecte
+    staat conditie zeer heel super top krasvrij compleet complete doos box garantie bon factuur bonnetje sealed geseald
+    ongeopend inruil inruilen mogelijk vaste prijs koopje topstaat uitstekende uitstekend weinig amper bijna nooit
+    accu batterij battery batterijconditie batterijgezondheid gezondheid health bh capaciteit cycli cycles laadcycli
+    zwart wit black white grijs grey gray zilver silver blauw blue rood red groen green goud gold roze rose pink paars
+    purple oranje orange geel yellow bruin brown beige cream creme midnight starlight graphite grafiet titanium natural
+    naturel space spacegrey spacegray antraciet mint lavendel lavender koraal coral teal sierra alpine obsidian porcelain
+    hazel bay aloe lemongrass phantom awesome navy cobalt ice icy lichtblauw donkerblauw lightblue
+    telefoon smartphone mobiel gsm mobile phone koptelefoon headphones headphone hoofdtelefoon oordopjes earbuds oortjes
+    speaker speakers luidspreker luidsprekers boxen soundbar camera fotocamera systeemcamera spiegelreflex dslr body
+    lens objectief drone laptop notebook computer pc desktop monitor beeldscherm scherm tablet ereader console
+    spelcomputer spelcomputers koffiemachine koffiezetapparaat espressomachine espresso volautomaat stofzuiger
+    robotstofzuiger steelstofzuiger dweilrobot airfryer heteluchtfriteuse keukenmachine mixer blender luchtreiniger
+    luchtbevochtiger ontvochtiger beamer projector videokaart grafische kaart processor printer
+    wireless draadloos draadloze bluetooth noise cancelling cancellation anc smart gaming edition editie versie model
+    uitvoering type stuk stuks origineel originele original officieel echte echt nl eu euro eur incl excl
+    maand maanden jaar jaren dagen weken week uur gekocht aankoop aangeschaft
+    with and the a of for my van mijn ik wij met zonder hoesje hoes case cover kabel oplader lader ssd ram
+    refurbished gereviseerd demo limited special collectors collector cinema line monitoren muizen toetsenborden
+    telefoons laptops lenzen inclusief krasjes krassen schade barst paar pair stel
+""".split())
+COLOUR_LIKE = re.compile(r"^(?:\w+kleurig|\w+blauw|\w+groen|\w+grijs|\w+rood|\w+zwart|\w+wit)$")
+COLOUR_WORDS = set("""
+    lila desert cosmic mist burgundy bordeaux sky night sand cloud deep light dark ocean sunset rosegoud champagne
+    jade emerald ruby onyx pearl snow arctic polar storm frost glacier marble olive khaki taupe ivory platinum
+    titan titane chrome matte mat glossy
+""".split())
+SUFFIX_WORDS = {"maxv", "solar", "music", "lte", "cellular", "wifi", "duo", "evo", "start", "touch", "elite", "turbo",
+                "omni", "signature", "power", "sapphire", "flex", "go", "nano", "compact", "ultimate", "deluxe"}
+ROMAN = {"ii": "ii", "iii": "iii", "iv": "iv", "v": "v", "vi": "vi", "vii": "vii", "2": "ii", "3": "iii", "4": "iv",
+         "5": "v", "6": "vi", "7": "vii"}
+CAPACITY_RE = re.compile(r"^(\d{1,4})(gb|tb)$")
+INCH_RE = re.compile(r"^(\d{2})inch$")
+UNIT_AFTER_NUMBER = re.compile(
+    r"\b\d+(?:[.,]\d+)?\s*(?:maanden|maand|mnd|jaar|jaren|dagen|weken|uur|uren|procent|stuks|stuk|keer|mp|megapixel|mah|w|watt|"
+    r"kw|hz|cm|kg|gram|g|l|liter|ltr|bar|rpm|v|volt|graden|min|minuten|sec|km|m|ml|x)\b")
+YEAR_RE = re.compile(r"^(?:19[5-9]\d|20[0-3]\d)$")
+GPU_RE = re.compile(r"\b(rtx|gtx)\s*-?\s*(\d{4})\s*(ti\s*super|ti|super)?\b|\b(rx)\s*-?\s*(\d{4})\s*(xtx|xt|gre)?\b")
+CPU_RE = re.compile(r"\bryzen\s*([3579])\s*(\d{4}x3d|\d{4}[a-z]{0,2})\b|\b(?:core\s*)?i([3579])[\s-]+(\d{4,5}[a-z]{0,2})\b")
+# LEGO set numbers: five or six digits anywhere, four only right after "lego"/"set"/"nr" or in brackets
+# ("Liebherr 9800" names the machine, set 42100 builds it).
+LEGO_LONG_RE = re.compile(r"(?<![\d.,€$])\b(\d{5,6})\b(?![.,]\d)"
+                          r"(?!\s*(?:stuks|stukjes|st\b|stenen|steentjes|onderdelen|pcs|pieces|delen|blokjes|euro|eur|€))")
+LEGO_SHORT_RE = re.compile(r"(?:\b(?:lego|set|nr\.?|nummer|no\.?)\s*#?\s*|[(\[#]\s*)(\d{4})\b(?![.,]\d)"
+                           r"(?!\s*(?:stuks|stukjes|st\b|stenen|steentjes|onderdelen|pcs|pieces|delen|blokjes|euro|eur|€))")
+
+
+# Asking prices in a title ("€150", "150 euro", "150,-") are not model numbers.
+PRICE_RE = re.compile(r"\beur\s*\d+(?:[.,]\d+)*(?:,-)?|\b\d+(?:[.,]\d+)?\s*(?:euro|eur)\b|\b\d+,-")
+
+
+def _ascii(text):
+    text = re.sub(r"\s*€\s*", " eur ", re.sub(r"[“”″′´`]", '"', str(text or "")))
+    return unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode().lower()
+
+
+def _discovery_text(title):
+    """Lower-case title with units, generations and model codes written one way. A seller's double space
+    separates parts of the title ("|"); spaces left by the rewrites below do not."""
+    text = re.sub(r"\s{2,}", " | ", _ascii(title))
+    text = re.sub(r"play\s*station\s*(\d)", r"playstation \1", text)
+    text = re.sub(r"\bps\s?([2345])\b", r"playstation \1", text)
+    text = re.sub(r"\bx-?box\b", "xbox", text)
+    text = re.sub(r"\bseries\s+([xs])\b", r"series\1", text)
+    text = re.sub(r"\bdisk\b", "disc", text)
+    text = re.sub(r"\bse\s*\(?\s*20(16|20|22)\s*\)?(?!\d)", r"se20\1", text)  # iPhone SE (2022)
+    text = re.sub(r"(?<=\d)\+", " plus", text)  # "Galaxy S24+" is a model, "+ 2 games" an extra
+    text = re.sub(r"(?<=\d)(pro|max|plus|mini|ultra|lite|slim)\b", r" \1", text)  # "12Pro"
+    text = re.sub(r"\b\d+[.,]\d+\s*(?:gb|tb)\b", " ", text)  # "1,5TB" of two disks
+    text = re.sub(r"(\d)\s*(?:gb|gig|gigabyte)\b", r"\1gb", text)
+    text = re.sub(r"(\d)\s*(?:tb|terabyte)\b", r"\1tb", text)
+    text = re.sub(r"\b(\d{2})(?:[.,]\d)?\s*-?\s*(?:inch|inches|\"|'')\s?", r"\1inch ", text)
+    text = re.sub(r"\b(\d{1,2})\s*(?:e|de|ste|st|nd|rd|th)\s*(?:gen\w*)\b", r"gen \1", text)
+    text = re.sub(r"\bgen(?:eration|eratie)?\.?\s*(\d)\b", r"gen \1", text)
+    text = re.sub(r"\b(?:mark|mk)\s*\.?\s*(ii|iii|iv|vi|v|[2-7])\b", lambda m: ROMAN[m.group(1)], text)
+    text = re.sub(r"\d{1,3}\s?%", " ", text)
+    text = PRICE_RE.sub(" ", text)
+    text = UNIT_AFTER_NUMBER.sub(" ", text)
+    text = re.sub(r"/\d{2}\b", "", text)  # Philips EP5447/90: the suffix is the colour
+    text = re.sub(r"(?<=[a-z0-9])\.(?=[a-z0-9])", "", text)  # ECAM22.110.B
+    text = re.sub(r"(?<=[a-z])-(?=\d)|(?<=\d)-(?=[a-z])", "", text)  # WH-1000XM4
+    text = re.sub(r"\b([a-z])-(?=[a-z]{0,3}\d)", r"\1", text)  # X-T30, E-M10
+    return re.sub(r" {2,}", " ", text).strip()
+
+
+def _discovery_brand(text):
+    found = [(match.start(), name) for name, rx in _BRAND_RE for match in [rx.search(text)] if match]
+    return min(found)[1] if found else None
+
+
+def _pc_part_identity(text, capacity):
+    gpu = GPU_RE.search(text)
+    if gpu:
+        series, number, suffix = (gpu.group(1), gpu.group(2), gpu.group(3)) if gpu.group(1) else (gpu.group(4), gpu.group(5), gpu.group(6))
+        suffix = re.sub(r"\s+", "", suffix or "")
+        memory = [c for c in capacity if c.endswith("gb") and int(re.match(r"\d+", c).group(0)) <= 32]
+        return {"key": "-".join(filter(None, ["gpu", series + number, suffix] + memory[:1])),
+                "phrase": " ".join(filter(None, [series, number, suffix]))}
+    cpu = CPU_RE.search(text)
+    if cpu:
+        if cpu.group(1):
+            return {"key": f"cpu-ryzen{cpu.group(1)}-{cpu.group(2)}", "phrase": f"ryzen {cpu.group(1)} {cpu.group(2)}"}
+        return {"key": f"cpu-i{cpu.group(3)}-{cpu.group(4)}", "phrase": f"i{cpu.group(3)} {cpu.group(4)}"}
+    return None
+
+
+def lego_identity(title):
+    text = PRICE_RE.sub(" ", _ascii(title))
+    numbers = set(LEGO_LONG_RE.findall(text)) | {n for n in LEGO_SHORT_RE.findall(text) if not YEAR_RE.match(n)}
+    if len(numbers) != 1:
+        return None
+    number = numbers.pop()
+    return {"key": "lego-" + number, "phrase": "lego " + number}
+
+
+def _is_noise(token):
+    if token in NOISE_WORDS or token in COLOUR_WORDS or COLOUR_LIKE.match(token):
+        return True
+    return (token.endswith("e") and token[:-1] in NOISE_WORDS) or (token.endswith("en") and token[:-2] in NOISE_WORDS) \
+        or (token.endswith("e") and token[:-1] + token[-2:-1] in NOISE_WORDS)
+
+
+def _segment_tokens(segment, brand_words=frozenset()):
+    """Words of one title segment; a word and its number ("iPhone 11", "Fenix 7") become one model name."""
+    segment = re.sub(r"\b(\d{1,3})-(\d{1,3}mm)\b", r"\1to\2", segment)
+    words = [w.strip(".'\"") for w in re.split(r"[\s/_~#&-]+", segment)]
+    words = [w for w in words if w]
+    out = []
+    index = 0
+    while index < len(words):
+        word = words[index]
+        nxt = words[index + 1] if index + 1 < len(words) else ""
+        if (re.fullmatch(r"[a-z]+", word) and not _is_noise(word) and word not in brand_words and re.fullmatch(r"\d{1,4}", nxt)
+                and not YEAR_RE.match(nxt) and (len(word) > 1 or len(nxt) <= 3)):
+            out.append((word + nxt, word + " " + nxt))
+            index += 2
+            continue
+        if word in ROMAN and word.isalpha() and out and re.search(r"\d", out[-1][0]):
+            out[-1] = (out[-1][0] + word, out[-1][1] + " " + word)
+            index += 1
+            continue
+        out.append((word, word))
+        index += 1
+    return out
+
+
+def _scan_model(tokens, brand_words, named):
+    """The model words of one segment: they start at a model number, product line or named model and end
+    at the first seller word (condition, colour, "koptelefoon")."""
+    model, phrase, pending, started, extra = [], [], None, False, False
+    for token, surface in tokens:
+        if token in brand_words or token in OPTIONAL_FAMILY or CAPACITY_RE.match(token) or INCH_RE.match(token):
+            continue
+        has_digit = bool(re.search(r"\d", token))
+        if has_digit and (YEAR_RE.match(token) or re.fullmatch(r"\d", token) or token in ("4g", "5g")):
+            if started:
+                break
+            continue
+        if token in named or (has_digit or token in FAMILY_WORDS or token in EDITION_WORDS) and not _is_noise(token):
+            # A product line written before the number ("Tab S9", "GIGA X8c"), not before "iPhone 16".
+            if pending and has_digit and not any(token.startswith(word) for word in FAMILY_WORDS):
+                model.append(pending[0])
+                phrase.append(pending[1])
+            pending = None
+            model.append(token)
+            phrase.append(surface)
+            started = True
+            continue
+        if _is_noise(token):
+            if started:
+                break
+            pending = None
+            continue
+        if started:
+            # One more word can still be the model ("S7 MaxV", "Fenix 7 Solar", "Ally X", "Magnifica S").
+            if not extra and (token in SUFFIX_WORDS or (len(token) == 1 and model[-1] in named)):
+                model.append(token)
+                phrase.append(surface)
+                extra = True
+                continue
+            break
+        pending = (token, surface) if len(token) >= 3 else None
+    return model, phrase
+
+
+def discovery_identity(q, title):
+    """Model key of a listing found by browsing a whole Marktplaats section: brand plus the words that name
+    the model ("samsung-a55-128gb", "sony-wh1000xm4", "lego-75192"). None when the title names no model:
+    such a listing has nothing to be compared with."""
+    q = q or {}
+    if q.get("kind") == "lego":
+        return lego_identity(title)
+    text = _discovery_text(title)
+    # Extras after "+", "met", "incl." are not the product ("Switch OLED + 3 games").
+    main = re.split(r"\s\+|\+\s|\+$|(?<![a-z0-9])(?:met|incl|inclusief|including|with|zonder|voor|for|en|and)(?![a-z0-9])", text)[0]
+    capacity = sorted({m.group(0) for m in re.finditer(r"\b\d{1,4}(?:gb|tb)\b", main)},
+                      key=lambda c: int(re.match(r"\d+", c).group(0)) * (1024 if c.endswith("tb") else 1))
+    if q.get("kind") == "pc_parts":
+        found = _pc_part_identity(main, capacity)
+        if found:
+            return found
+    brand = _discovery_brand(main)
+    explicit = brand is not None
+    if brand is None:
+        brand = next((FAMILY_BRAND[w] for w in re.findall(r"[a-z]+", main) if w in FAMILY_BRAND), None)
+    if not brand:
+        return None
+    brand_words = set(re.findall(r"[a-z0-9]+", dict(DISCOVERY_BRANDS).get(brand, ""))) | {brand}
+    named = NAMED_MODELS.get(brand, set())
+    model, phrase = [], []
+    for segment in re.split(r"\s[-/|]\s|[|,;:()\[\]!?*]+", main):
+        seg_model, seg_phrase = _scan_model(_segment_tokens(segment, brand_words), brand_words, named)
+        model += seg_model
+        phrase += seg_phrase
+        if any(re.search(r"\d", token) for token in model) or set(model) & named:
+            break
+    if not any(re.search(r"\d", token) for token in model) and not (set(model) & named):
+        return None
+    sizes = list(capacity) if q.get("capacity_matters") else []
+    if q.get("screen_matters"):
+        sizes += sorted({m.group(0) for m in re.finditer(r"\b\d{2}inch\b", main)})
+    key = "-".join([brand] + sorted(dict.fromkeys(model)) + sizes)
+    implied = any(surface.split()[0] in FAMILY_BRAND for surface in phrase)
+    words = ([] if implied or not explicit else [brand.replace("-", " ")]) + phrase
+    return {"key": key, "phrase": " ".join(words)[:60]}
+
+
+# LEGO: only a complete, genuine set is comparable with other listings of its number. Clone brands, light kits
+# and display cases, incomplete sets, loose bricks by the kilo and lots of several sets are not.
+LEGO_CLONE_RE = re.compile(
+    r"\b(?:lepin|mould\s*king|bela|decool|sembo|xingbao|sluban|enlighten|cobi|kazi|qman|cada|reobrix|wange|panlos|"
+    r"mega\s*(?:bloks|blocks|construx)|playmobil|moc|custom|compatib\w*|replica|namaak|nep)\b", re.I)
+LEGO_NOT_GENUINE_RE = re.compile(
+    r"\b(?:geen|niet)\s+(?:echte?|originele?|origineel)\s+lego\b|\b(?:compatib\w*|geschikt)\s+(?:met|with|voor|for)\s+lego\b"
+    r"|\bpast\s+op\s+lego\b|\bniet\s+van\s+(?:het\s+merk\s+)?lego\b|\blepin\b|\bmould\s*king\b", re.I)
+LEGO_PART_RE = re.compile(
+    r"\b(?:verlichting|lichtset|light\s*(?:kit|set)|led[\s-]*(?:set|kit|licht|light|verlichting)|light\s*my\s*bricks|"
+    r"briksmax|lightailing|vonado|game\s+of\s+bricks|display\s*(?:case|kast|box)|vitrine|acryl\w*|plexiglas|"
+    r"incompleet|niet\s+compleet|onvolledig|(?:bijna|grotendeels|vrijwel)\s+compleet|"
+    r"zonder\s+(?:de\s+)?(?:minifig\w*|poppetjes|figuren|figuurtjes|boekje|instructies?)|"
+    r"alleen\s+(?:de\s+)?(?:doos|minifig\w*|poppetjes|figuren|boekje|instructies?|handleiding|stickers?|onderdelen)|"
+    r"lege\s+doos|losse?\s+(?:stenen|onderdelen|delen|steentjes)|(?<!alle\s)onderdelen|parts|stickervel|sticker\s*sheet|"
+    r"(?:voor|for)\s+(?:de\s+|het\s+|een\s+)?lego)\b"
+    r"|^\W*(?:lego\s+)?(?:instructie\w*|bouwinstructie\w*|handleiding|bouwbeschrijving|boekje)\b"
+    r"|\b(?:[1-9]\d?)\s*%\s*compleet", re.I)
+LEGO_BULK_RE = re.compile(r"\b(?:kilo|kg|verzameling|gemengd|mix|bak|emmer|doos\s+vol|zak\s+vol)\b|\b\d+\s*(?:sets|setjes)\b", re.I)
+LEGO_DESCRIPTION_RE = re.compile(r"\b(?:incompleet|niet\s+compleet|onvolledig|(?:bijna|grotendeels|vrijwel)\s+compleet)\b"
+                                 r"|\b(?:[1-9]\d?)\s*%\s*compleet", re.I)
+
+
+def lego_rejection(title, description):
+    """Why a LEGO listing is not one complete genuine set, or None."""
+    if LEGO_CLONE_RE.search(title) or LEGO_NOT_GENUINE_RE.search(title + " " + description):
+        return "title"
+    if LEGO_BULK_RE.search(title):
+        return "quantity"
+    if LEGO_PART_RE.search(title) or LEGO_DESCRIPTION_RE.search(description):
+        return "accessory"
+    return None
+
+
+# Accessories and parts in a whole section: a headset is a product there, a drone battery or a dock is not.
+DISCOVERY_ACCESSORY_TERMS = re.compile(
+    r"(?<![a-z0-9])(hoesje|hoes|case|cover|sleeve|skin|sticker|screenprotector|screen protector|beschermglas|tempered glass|"
+    r"standaard|houder|mount|beugel|muurbeugel|wandbeugel|statief|tripod|grip|batterijgrip|oplader|charger|lader|kabel|cable|"
+    r"adapter|dock|laadstation|oplaadstation|oplaadcase|laadcase|oorkussens|earpads|ear pads|eartips|vervangende|replacement|"
+    r"onderdeel|onderdelen|batterij|accu|battery|lensdop|strap|bandje|draagtas|etui|pouch|lege doos|empty box|doos alleen|"
+    r"alleen doos|box only|afstandsbediening|decal|faceplate|accessoires?|accessor(?:y|ies)|lcd|moederbord|logic ?board|"
+    r"behuizing|back ?cover|links|rechts|linker|rechter|losse|los oordopje|enkele oordop|single earbud|games?|spel(?:len)?|"
+    r"controllers?|joy-?cons?|dualsense|dualshock)(?![a-z0-9])", re.I)
+# Words that put the accessory with the device: "met hoesje", "+ 2 controllers", "in paars hoesje".
+DISCOVERY_WITH_RE = re.compile(r"\+|&|(?<![a-z0-9])(?:met|with|incl\.?|inclusief|including|bundel|bundle|set|compleet|complete|"
+                               r"in|en|and|erbij)(?![a-z0-9])", re.I)
+# "Accu 89%", "batterijconditie 100%", "nieuwe accu": the state of the device's own battery.
+BATTERY_STATE_RE = re.compile(r"^(?:accu|batterij|battery)\s*:?\s*(?:\d|%|conditie|gezondheid|health|capaciteit|cap\b|is\b|"
+                              r"nieuw|vervangen|goed|top|perfect|houdt)", re.I)
+
+
+def discovery_accessory(q, title):
+    """True for a part or accessory of a device ("DJI Mavic 3 accu", "Hoesje Samsung A55") in a discovery category."""
+    if q.get("kind") == "lego":
+        return False
+    text = _ascii(title)
+    if re.search(r"(?<![a-z0-9])(?:geschikt voor|compatible (?:with|met)|compatibel met|suitable for)(?![a-z0-9])", text):
+        return True
+    words = set(((discovery_identity(q, title) or {}).get("phrase") or "").split())
+    positions = [found.start() for word in words
+                 for found in [re.search(r"(?<![a-z0-9])" + re.escape(word) + r"(?![a-z0-9])", text)] if found]
+    positions += [found.start() for _name, rx in _BRAND_RE for found in [rx.search(text)] if found]
+    device_index = min(positions, default=-1)
+    for_device = FOR_DEVICE.search(text)
+    if for_device and device_index > for_device.start() and not DISCOVERY_WITH_RE.search(text[:for_device.start()]):
+        return True  # "Controller voor PS5"
+    bundle = DISCOVERY_WITH_RE.search(text)
+    for match in DISCOVERY_ACCESSORY_TERMS.finditer(text):
+        if bundle and bundle.start() < match.start():
+            return False  # "PS5 Slim + 2 controllers", "Samsung A55 met hoesje"
+        term = match.group(1)
+        if re.fullmatch(r"accu|batterij|battery", term) and (
+                BATTERY_STATE_RE.match(text[match.start():]) or re.search(r"(?:nieuwe|goede|originele)\s+$", text[:match.start()])):
+            continue
+        if re.fullmatch(r"links|rechts|linker|rechter|losse|single earbud|enkele oordop|los oordopje|oplaadcase|laadcase|games?|spel(?:len)?|"
+                        r"joy-?cons?|dualsense|dualshock", term):
+            return True
+        if device_index < 0 or match.start() < device_index:
+            return True
+        # The title ends with the accessory ("DJI Mavic 3 accu", "iPhone 13 hoesje zwart"): that is what is sold.
+        if all(_is_noise(word) or CAPACITY_RE.match(word) for word in re.findall(r"[a-z0-9]+", text[match.end():])):
+            return True
+    return False
+
+
+def discovery_queries(cfg):
+    """Virtual categories of the discovery scan ("mp-phones", "mp-lego"), each with the discovery defaults:
+    from €50, valued only against listings of the same model."""
+    settings = cfg.get("discovery") or {}
+    if not settings.get("enabled"):
+        return []
+    defaults = settings.get("defaults") or {}
+    return [{**defaults, "label": key, **(spec or {}), "key": key, "discovery": True}
+            for key, spec in (settings.get("categories") or {}).items()]
+
+
+def discovery_category_for(section, raw):
+    """Discovery category of a browsed listing from its Marktplaats subcategory; None outside the chosen ones
+    (cases, parts, games, vintage audio)."""
+    return (section.get("map") or {}).get(str(raw.get("categoryId")))
+
+
+def curated_home(queries, item, cfg):
+    """The configured category a browsed listing belongs to: its title matches and the category knows the model.
+    That category's own rules then decide (a €60 "PS5" stays rejected); discovery is no way around them.
+    None: the discovery scan values the listing."""
+    title = str(item.get("title") or "")
+    text = item.get("text") or title
+    for q in queries:
+        if q.get("discovery") or not title_matches_query(q, text if q.get("match_description") else title):
+            continue
+        if model_group_for(q, title, text) not in ("unknown", "", None):
+            return q
+    return None
+
+
+def _listing_number(raw):
+    """Numeric part of a private listing id ("m2345678901"): ids grow over time. None for business ads."""
+    found = re.fullmatch(r"m(\d+)", str(raw.get("itemId") or raw.get("id") or ""))
+    return int(found.group(1)) if found else None
+
+
+def fetch_sections(cfg, marks):
+    """Newest listings of whole Marktplaats sections from the discovery minimum price.
+
+    A section is read newest first from where the previous run stopped: paging ends at the page that reaches
+    the newest listing of the previous run (its id, stored as the section's mark), at a short page or at the
+    page limit. Page 0 of a section without a search word holds only paid "Dagtopper" ads, so paging starts at
+    page 1 there. A section without a mark reads its seed pages. Pages go round-robin, one per section in turn,
+    within max_requests minus the requests kept for model lookups.
+    Returns {section key: {"rows", "newest", "mark", "caught_up", "pages", "error"}}.
+    """
+    settings = cfg.get("discovery") or {}
+    sections = [section for section in settings.get("sections") or [] if section.get("key") and section.get("l1")]
+    budget = max(0, int(settings.get("max_requests", 18)) - int(settings.get("lookups_per_run", 5)))
+    min_price = float((settings.get("defaults") or {}).get("min_price", 50) or 0)
+    max_pages = max(1, int(settings.get("max_pages_per_section", 4)))
+    seed_pages = max(1, int(settings.get("seed_pages", 2)))
+    state = {}
+    for section in sections:
+        mark = marks.get(section["key"])
+        state[section["key"]] = {"rows": [], "newest": None, "mark": mark, "caught_up": False, "pages": 0, "error": None,
+                                 "_page": int(section.get("start_page", 1)), "_done": False, "_ids": set(),
+                                 "_limit": max_pages if mark else min(seed_pages, max_pages)}
+    made = 0
+    while made < budget and not MARKTPLAATS_BLOCKED.is_set():
+        active = [section for section in sections if not state[section["key"]]["_done"]]
+        if not active:
+            break
+        for section in active:
+            if made >= budget:
+                break
+            entry = state[section["key"]]
+            params = {"limit": SEARCH_PAGE_SIZE, "offset": entry["_page"] * SEARCH_PAGE_SIZE,
+                      "sortBy": "SORT_INDEX", "sortOrder": "DECREASING", "l1CategoryId": int(section["l1"])}
+            if section.get("query"):
+                params["query"] = section["query"]
+            if min_price > 0:
+                params["attributeRanges[]"] = f"PriceCents:{int(min_price * 100)}:null"
+            made += 1
+            try:
+                items, _learned = _search_page(params)
+            except MarktplaatsRefused as error:
+                entry["error"] = error
+                for other in state.values():
+                    other["_done"] = True
+                break
+            except Exception as error:
+                entry["error"], entry["_done"] = error, True
+                continue
+            entry["pages"] += 1
+            entry["_page"] += 1
+            regular = [number for number in (_listing_number(item) for item in items
+                                             if str(item.get("priorityProduct") or "NONE").upper() == "NONE") if number]
+            if regular:
+                entry["newest"] = max(entry["newest"] or 0, max(regular))
+            for item in items:
+                number = _listing_number(item)
+                listing_id = str(item.get("itemId") or item.get("id") or "")
+                if number is None or listing_id in entry["_ids"] or (entry["mark"] and number <= entry["mark"]):
+                    continue  # business ads are not private offers; older listings were read by an earlier run
+                entry["_ids"].add(listing_id)
+                item["_discovery_section"] = section["key"]
+                entry["rows"].append(item)
+            # Paid ads are placed out of date order: only regular listings tell how far back a page reaches.
+            reached = bool(entry["mark"] and regular and min(regular) <= entry["mark"])
+            if reached or len(items) < SEARCH_PAGE_SIZE:
+                entry["caught_up"], entry["_done"] = True, True
+            elif entry["pages"] >= entry["_limit"]:
+                entry["_done"] = True
+    return {key: {name: value for name, value in entry.items() if not name.startswith("_")} for key, entry in state.items()}
+
+
+def plan_model_lookups(db, wanted, now, cfg):
+    """Models seen in this run with too few listings to make a market. One search by the model's name brings its
+    current listings, so a cheap one can be valued in the same run. A model is looked up at most once in
+    lookup_days; models closest to enough listings, then most listed and dearest first.
+    wanted: {(category key, model key): {"phrase", "section", "count", "price"}}."""
+    settings = cfg.get("discovery") or {}
+    limit = int(settings.get("lookups_per_run", 5))
+    if limit <= 0 or not wanted:
+        return []
+    since = now - int(cfg.get("market_days", 21)) * 86400
+    recent = now - float(settings.get("lookup_days", 4)) * 86400
+    min_liquidity = int((settings.get("defaults") or {}).get("min_liquidity", 8))
+    plan = []
+    for (qkey, group), entry in wanted.items():
+        listed = db.execute("SELECT COUNT(*) FROM listings WHERE qkey=? AND grp=? AND last_seen>=?", (qkey, group, since)).fetchone()[0]
+        if listed >= min_liquidity:
+            continue
+        last = db.execute("SELECT v FROM meta WHERE k=?", (f"lookup:{qkey}|{group}",)).fetchone()
+        if last and str(last[0]).isdigit() and int(last[0]) >= recent:
+            continue
+        plan.append((-listed, -entry["count"], -entry["price"], qkey, group, entry))
+    plan.sort(key=lambda row: row[:3])
+    return [(qkey, group, entry) for _listed, _count, _price, qkey, group, entry in plan[:limit]]
+
+
+def fetch_model_lookup(cfg, section, phrase):
+    """Newest listings of one model in its section, from the discovery minimum price."""
+    min_price = float(((cfg.get("discovery") or {}).get("defaults") or {}).get("min_price", 50) or 0)
+    params = {"query": phrase, "limit": SEARCH_PAGE_SIZE, "offset": 0, "sortBy": "SORT_INDEX", "sortOrder": "DECREASING",
+              "l1CategoryId": int(section["l1"])}
+    if min_price > 0:
+        params["attributeRanges[]"] = f"PriceCents:{int(min_price * 100)}:null"
+    items, _learned = _search_page(params)
+    for item in items:
+        item["_discovery_section"] = section["key"]
+    return items
+
+
+def route_discovery(db, cfg, now, section_state, fetched, discovery_qs, metrics):
+    """Send every browsed listing where it is valued: to the configured category that knows its model, else to
+    the discovery category of its Marktplaats subcategory. Then search models that too few listings make a market
+    for, and store each section's mark. Puts the discovery categories' listings in `fetched` and returns their
+    entries for the run's category loop."""
+    settings = cfg.get("discovery") or {}
+    sections = {section["key"]: section for section in settings.get("sections") or [] if section.get("key")}
+    by_key = {q["key"]: q for q in discovery_qs}
+    rows_by_category = {key: [] for key in by_key}
+    in_category = {key: {str(row.get("itemId") or row.get("id") or "") for row in rows} for key, (rows, _error) in fetched.items()}
+    routed = set()
+
+    def route(rows, section):
+        for raw_listing in rows:
+            listing_id = str(raw_listing.get("itemId") or raw_listing.get("id") or "")
+            if not listing_id or listing_id in routed:
+                continue
+            routed.add(listing_id)
+            home = curated_home(cfg["queries"], parse_listing(raw_listing), cfg)
+            if home:
+                metrics["discoveryRouted"] += 1
+                if listing_id not in in_category.setdefault(home["key"], set()):
+                    in_category[home["key"]].add(listing_id)
+                    rows_before, error = fetched.get(home["key"], ([], None))
+                    fetched[home["key"]] = (list(rows_before) + [raw_listing], error)  # never the search's own list
+                continue
+            target = discovery_category_for(section, raw_listing)
+            if target in rows_by_category:
+                rows_by_category[target].append(raw_listing)
+            else:
+                metrics["discoveryOutside"] += 1
+
+    for key, entry in section_state.items():
+        section = sections.get(key)
+        if not section:
+            continue
+        metrics["discoveryRequests"] += entry["pages"]
+        metrics["discoveryListings"] += len(entry["rows"])
+        if entry["newest"] and (not entry["mark"] or entry["newest"] > entry["mark"]):
+            db.execute("INSERT OR REPLACE INTO meta(k,v) VALUES(?,?)", (f"discovery_mark:{key}", str(entry["newest"])))
+        route(entry["rows"], section)
+        log(f"[discovery:{key}] страниц {entry['pages']}, новых объявлений {len(entry['rows'])}, "
+            + ("догнал прошлый запуск" if entry["caught_up"] else "прошлый запуск не догнал")
+            + (f"; ошибка: {entry['error']}" if entry["error"] else ""))
+    wanted = {}
+    for target, rows in rows_by_category.items():
+        q = by_key[target]
+        for raw_listing in rows:
+            section = sections.get(raw_listing.get("_discovery_section"))
+            item = parse_listing(raw_listing)
+            identity = discovery_identity(q, item["title"]) if section and primary_rejection(q, item, cfg) is None else None
+            if identity:
+                entry = wanted.setdefault((target, identity["key"]), {"phrase": identity["phrase"], "section": section, "count": 0, "price": 0.0})
+                entry["count"] += 1
+                entry["price"] = max(entry["price"], float(item["price"]))
+    for target, group, entry in plan_model_lookups(db, wanted, now, cfg):
+        if MARKTPLAATS_BLOCKED.is_set():
+            break
+        try:
+            rows = fetch_model_lookup(cfg, entry["section"], entry["phrase"])
+        except MarktplaatsRefused:
+            break
+        except Exception as exc:
+            log(f"[{target}] поиск модели «{entry['phrase']}» не удался: {type(exc).__name__}")
+            continue
+        db.execute("INSERT OR REPLACE INTO meta(k,v) VALUES(?,?)", (f"lookup:{target}|{group}", str(now)))
+        metrics["discoveryLookups"] += 1
+        route(rows, entry["section"])
+        log(f"[{target}] поиск модели «{entry['phrase']}»: {len(rows)} объявлений")
+    db.commit()
+    for q in discovery_qs:
+        fetched[q["key"]] = (rows_by_category[q["key"]], None)
+    return [(q, q, 0) for q in discovery_qs]
+
 
 def expand_query_aliases(q):
     """Generate a small set of common product aliases so the bot understands the intended item."""
@@ -964,6 +1569,10 @@ def primary_rejection(q, it, cfg):
     title_field = str(it.get("title") or "")
     if not title_matches_query(q, searchable_text if q.get("match_description") else title_field):
         return "title"
+    if q.get("kind") == "lego":
+        lego = lego_rejection(title_field, str(it.get("description") or ""))
+        if lego:
+            return lego
     if is_accessory_listing(q, title_field):
         return "accessory"
     if MULTI_ITEM_RE.search(title_field):
@@ -1057,6 +1666,8 @@ BUNDLE_MARKER = re.compile(r"\+|(?<![a-z0-9])(?:met|with|incl\.?|inclusief|inclu
 
 def is_accessory_listing(q, title):
     """True for cases, chargers, single earbuds, games etc. listed in a device category."""
+    if (q or {}).get("discovery"):
+        return discovery_accessory(q, title)
     key = str((q or {}).get("key") or "")
     if not key.startswith(ELECTRONICS_PREFIXES) or (q or {}).get("allow_accessories"):
         return False
@@ -1464,8 +2075,12 @@ def review_listings_with_ai(db, q, items, max_new=None):
     return decisions
 
 
+# "Alle onderdelen aanwezig" (every part is there) is not "voor onderdelen" (for parts).
+ALL_PARTS_RE = re.compile(r"\balle\s+(?:\w+\s+)?onderdelen\b", re.I)
+
+
 def risks(it):
-    text = NEGATED.sub(" ", it["text"])
+    text = ALL_PARTS_RE.sub(" ", NEGATED.sub(" ", it["text"]))
     if HARD_BAD.search(text):
         return None
     return [label for rx, label in SOFT if rx.search(it["text"])]
@@ -2175,13 +2790,15 @@ def prepare_external_valuations(db, pending, cfg, now, metrics, previous_deals, 
     for q, candidates, _ai in pending:
         for listing_id, (item, group, _flags) in candidates.items():
             key = external_key(q, group, item)
-            entry = groups.setdefault(key, {"q": q, "group": group, "members": [], "hot": False, "promising": False})
+            entry = groups.setdefault(key, {"q": q, "group": group, "members": [], "hot": False, "promising": False,
+                                            "discovery": bool(q.get("discovery"))})
             entry["members"].append(item)
             # Cheap pre-filter (no network): a listing well below the current Marktplaats asking
             # prices is worth an external check first. Only orders the queue; never sets a value.
             context_group = None if group in ("all", "other", "unknown") else group
             context = market_price_samples(db, q["key"], context_group, listing_id, now - 21 * 86400) if group != "unknown" else []
-            if len(context) >= 3 and float(item["price"]) <= statistics.median(context) * 0.85:
+            min_context = int(q.get("min_liquidity", 3) or 3) if q.get("discovery") else 3
+            if len(context) >= min_context and float(item["price"]) <= statistics.median(context) * 0.85:
                 entry["promising"] = True
             if str((previous_deals.get(listing_id) or {}).get("status")) in ("strong", "good"):
                 entry["hot"] = True
@@ -2198,8 +2815,14 @@ def prepare_external_valuations(db, pending, cfg, now, metrics, previous_deals, 
             continue
         if latest:
             results[key] = {**latest, "stale": True}
+        # A model found by browsing is researched outside Marktplaats only when one of its listings looks like a deal.
+        if entry["discovery"] and not (entry["hot"] or entry["promising"]):
+            continue
         due.append((0 if entry["hot"] else 1 if entry["promising"] else 2, -len(entry["members"]), latest["checked_at"] if latest else 0, key, entry))
     due.sort(key=lambda row: row[:3])
+    discovery_cap = int((cfg.get("discovery") or {}).get("external_per_run", 6))
+    due = [row for index, row in enumerate(due)
+           if not row[4]["discovery"] or sum(1 for other in due[:index] if other[4]["discovery"]) < discovery_cap]
     requests = []
     # Google via Gemini and Tavily have small free quotas shared with the in-app advisor.
     left = {kind: search_allowance(db, settings, now, kind) if os.environ.get(env) else 0
@@ -2727,6 +3350,9 @@ def run_once(cfg, db, dry=False):
         "rejectedReserved": 0, "reservedRemoved": 0, "retries": 0, "fetchSeconds": 0, "externalResearched": 0, "externalCached": 0,
         "externalFailed": 0, "externalQueued": 0, "externalValued": 0, "externalGroundedOffers": 0,
         "valued": 0,
+        # Discovery: whole Marktplaats sections browsed newest first.
+        "discoveryRequests": 0, "discoveryListings": 0, "discoveryRouted": 0, "discoveryOutside": 0,
+        "discoveryLookups": 0, "discoveryNoModel": 0, "discoveryUnvalued": 0, "discoverySuspicious": 0,
     }
     run_started = time.time()
     rejected_sample = []
@@ -2737,6 +3363,9 @@ def run_once(cfg, db, dry=False):
                       if isinstance(deal, dict) and deal.get("listing_id")}
     seen_in_search = set()
     queries_by_key = {q["key"]: q for q in cfg["queries"]}
+    discovery_qs = discovery_queries(cfg)
+    discovery_by_key = {q["key"]: q for q in discovery_qs}
+    queries_by_key.update(discovery_by_key)
     feed_deals = {}
     compatible_feed = (
         feed_doc.get("valuationVersion") == FEED_SCHEMA_VERSION
@@ -2835,7 +3464,12 @@ def run_once(cfg, db, dry=False):
     fetch_started = time.monotonic()
     fetched = {}
     workers = max(1, int(cfg.get("fetch_workers", 3)))
+    marks = {key.split(":", 1)[1]: int(value) for key, value in
+             db.execute("SELECT k, v FROM meta WHERE k LIKE 'discovery_mark:%'").fetchall() if str(value).isdigit()}
+    section_state = {}
     with ThreadPoolExecutor(max_workers=workers) as pool:
+        # Submitted first: the sections take one worker for the whole fetch, the categories share the others.
+        sections_future = pool.submit(fetch_sections, cfg, marks) if discovery_qs else None
         futures = {pool.submit(fetch_with_retry, search_q, pages): q["key"] for q, search_q, pages in fetch_plan}
         for future in as_completed(futures):
             try:
@@ -2844,13 +3478,21 @@ def run_once(cfg, db, dry=False):
                 metrics["retries"] += retries
             except Exception as exc:
                 fetched[futures[future]] = ([], exc)
+        if sections_future is not None:
+            try:
+                section_state = sections_future.result()
+            except Exception as exc:
+                log(f"[discovery] обзор разделов Marktplaats не удался: {type(exc).__name__}: {exc}")
+    discovery_plan = route_discovery(db, cfg, now, section_state, fetched, discovery_qs, metrics) if discovery_qs else []
     metrics["fetchSeconds"] = round(time.monotonic() - fetch_started, 1)
     metrics["marktplaatsRefused"] = MARKTPLAATS_REFUSAL["code"] if MARKTPLAATS_BLOCKED.is_set() else None
     metrics["marktplaatsRequests"] = MARKTPLAATS_REQUESTS["count"]
     if MARKTPLAATS_REFUSAL["request"]:
         metrics["marktplaatsRefusedRequest"] = MARKTPLAATS_REFUSAL["request"]
 
-    for q, _search_q, _pages in fetch_plan:
+    # Discovery categories first: a listing that a configured category's search also returned but that category
+    # rejects (an iPhone 11 in "iPhone 12") is then valued by discovery, not dropped as a repeat.
+    for q, _search_q, _pages in discovery_plan + fetch_plan:
         qkey = q["key"]
         raw, fetch_error = fetched.get(qkey, ([], None))
         if fetch_error is not None:
@@ -2861,7 +3503,8 @@ def run_once(cfg, db, dry=False):
         # Per-category summary in the run log: what the search returned and why listings were dropped.
         category_outcome = {}
         ai_mismatch_examples = []
-        ai_reviewable = [
+        # Discovery keys a listing by its own title, so there is no category scope for the AI to check.
+        ai_reviewable = [] if q.get("discovery") else [
             item for item in parsed_rows
             if primary_rejection(q, item, cfg) in (None, "title")
             and item.get("id") and isinstance(item.get("price"), (int, float)) and item["price"] > 0
@@ -2873,7 +3516,7 @@ def run_once(cfg, db, dry=False):
             float(item.get("price") or float("inf")),
             str(item.get("date") or ""),
         ))
-        ai_decisions = review_listings_with_ai(db, q, ai_reviewable)
+        ai_decisions = review_listings_with_ai(db, q, ai_reviewable) if ai_reviewable else {}
         metrics["aiReviewed"] += len(ai_decisions)
         candidates = {}
         for item in parsed_rows:
@@ -2946,6 +3589,12 @@ def run_once(cfg, db, dry=False):
             if ai_confident and ai_decision["same_product"] and not ai_decision["comparable"]:
                 group = "unknown"
                 category_outcome["ai_variant"] = category_outcome.get("ai_variant", 0) + 1
+            if q.get("discovery") and group in ("unknown", "", None):
+                # No model in the title: nothing to compare it with, so it is neither stored nor shown.
+                category_outcome["no_model"] = category_outcome.get("no_model", 0) + 1
+                metrics["discoveryNoModel"] += 1
+                feed_deals.pop(listing_id, None)
+                continue
             if group in ("unknown", "", None):
                 category_outcome["no_model"] = category_outcome.get("no_model", 0) + 1
             known = db.execute("SELECT 1 FROM listings WHERE id=?", (listing_id,)).fetchone()
@@ -3014,8 +3663,9 @@ def run_once(cfg, db, dry=False):
             if isinstance(review, dict) and (review.get("is_accessory") or (review.get("same_product") and review.get("comparable"))):
                 ai_decisions.setdefault(cached_id, review)
             metrics["cachedCandidatesReevaluated"] += 1
-        # Lease every listing of this batch so a concurrent scanner on the same DB skips it.
-        for listing_id in candidates:
+        # Lease every listing of this batch so a concurrent scanner on the same DB skips it. Discovery listings
+        # are many and mostly never valued: no evaluation row for them until they are.
+        for listing_id in ([] if q.get("discovery") else candidates):
             db.execute("INSERT INTO evaluations(id, qkey, lease_until) VALUES(?,?,?) "
                        "ON CONFLICT(id) DO UPDATE SET lease_until=excluded.lease_until", (listing_id, qkey, now + 900))
         db.commit()
@@ -3034,6 +3684,7 @@ def run_once(cfg, db, dry=False):
     for q, candidates, ai_decisions in pending_evaluations:
         qkey = q["key"]
         auth_context = authenticity_context(candidates)
+        q_max_spread = float(q.get("max_price_spread", max_spread))
         for listing_id, (item, group, flags) in candidates.items():
             metrics["candidates"] += 1
             ai_decision = ai_decisions.get(listing_id)
@@ -3054,7 +3705,7 @@ def run_once(cfg, db, dry=False):
             new_domains = {offer.get("domain") for offer in offers if offer.get("segment") == "new"}
             checked_iso = datetime.fromtimestamp(external["checked_at"], timezone.utc).isoformat() if external else None
 
-            status, discount, reason = "candidate", None, None
+            status, discount, reason, waiting_metric = "candidate", None, None, None
             reference, reference_type, valuation_price, sample_count = None, "insufficient_data", None, used_count
             new_price = new_value
             # Three anchors: the new price in shops, Marktplaats listings of the same model in the same condition,
@@ -3111,9 +3762,11 @@ def run_once(cfg, db, dry=False):
                     previous_status = str((previous_deals.get(listing_id) or {}).get("status") or "")
                     if previous_status in ("strong", "good"):
                         metrics["demoted"] += 1
-                    record_evaluation(db, listing_id, qkey, "rejected",
-                                      "Нет прибыли относительно рыночной цены", now, listing_id in seen_in_search)
-                    if len(rejected_sample) < 150:
+                    # Discovery values hundreds of listings a run: only a change of a catalogue entry is recorded.
+                    if not q.get("discovery") or listing_id in previous_deals:
+                        record_evaluation(db, listing_id, qkey, "rejected",
+                                          "Нет прибыли относительно рыночной цены", now, listing_id in seen_in_search)
+                    if len(rejected_sample) < 150 and not q.get("discovery"):
                         rejected_sample.append({
                             "listing_id": listing_id, "title": item["title"][:160], "price": item["price"],
                             "market_value": estimate["value"], "estimated_profit": economics["estimated_profit"] if economics else None,
@@ -3126,6 +3779,7 @@ def run_once(cfg, db, dry=False):
                 else:
                     metrics["reviewCandidates"] += 1
                     metrics["candidatePreliminary"] += 1
+                    waiting_metric = "candidatePreliminary"
                     reason = "Данных о ценах пока мало: " + (market_reason(estimate) or valuation.get("reason") or "оценка предварительная")
             elif reference_type == "new_retail":
                 evidence = int((reference or {}).get("evidence_count") or 0)
@@ -3140,6 +3794,7 @@ def run_once(cfg, db, dry=False):
             else:
                 metrics["reviewCandidates"] += 1
                 metrics["candidateNoMarket"] += 1
+                waiting_metric = "candidateNoMarket"
                 if stale:
                     reason = f"Внешняя оценка от {checked_iso[:10]} устарела — модель в очереди на повторный поиск"
                 elif external:
@@ -3149,11 +3804,33 @@ def run_once(cfg, db, dry=False):
                 else:
                     reason = "Мало данных о цене: похожих объявлений этой модели пока меньше 6, поиск цен в магазинах в очереди"
 
-            # A wide spread means the external offers are not one market.
-            if status in ("strong", "good") and spread is not None and spread > max_spread and reference_type == "market_blend":
+            # Far below what its model sells for, a browsed listing is a part, a broken unit or a scam, not a deal.
+            if q.get("discovery") and valuation_price and float(item["price"]) < float(q.get("min_price_ratio", 0.4)) * valuation_price:
+                if status in ("strong", "good"):
+                    metrics["strongDeals" if status == "strong" else "goodDeals"] -= 1
+                elif waiting_metric:
+                    metrics["reviewCandidates"] -= 1
+                    metrics[waiting_metric] -= 1
+                metrics["discoverySuspicious"] += 1
+                feed_deals.pop(listing_id, None)
+                continue
+            # Discovery shows only listings whose model sells often enough to have a price: one without it waits
+            # in the database for more listings of its model, not in the catalogue.
+            if q.get("discovery") and status == "candidate":
+                metrics["reviewCandidates"] -= 1
+                if waiting_metric:
+                    metrics[waiting_metric] -= 1
+                metrics["discoveryUnvalued"] += 1
+                feed_deals.pop(listing_id, None)
+                continue
+            # A wide spread means the offers are not one market.
+            if status in ("strong", "good") and spread is not None and spread > q_max_spread and reference_type == "market_blend":
                 metrics["strongDeals" if status == "strong" else "goodDeals"] -= 1
-                metrics["reviewCandidates"] += 1
                 metrics["rejectedSpread"] += 1
+                if q.get("discovery"):
+                    feed_deals.pop(listing_id, None)
+                    continue
+                metrics["reviewCandidates"] += 1
                 status = "candidate"
                 reason = f"Большой разброс цен ({spread:.0%} от медианы) — оценка ненадёжна"
             # One website's asking prices are thin evidence: it needs a solid, consistent sample.
@@ -3361,6 +4038,11 @@ def run_once(cfg, db, dry=False):
         f"переоценено сохранённых кандидатов {metrics['cachedCandidatesReevaluated']}, "
         f"Gemini-планов {metrics['aiSearchPlans']}, доп. запросов {metrics['aiSearchVariants']}, "
         f"ошибок Marktplaats {fails}")
+    if discovery_qs:
+        log(f"обзор разделов: страниц {metrics['discoveryRequests']}, поисков модели {metrics['discoveryLookups']}, "
+            f"новых объявлений {metrics['discoveryListings']}, отдано настроенным категориям {metrics['discoveryRouted']}, "
+            f"вне выбранных подкатегорий {metrics['discoveryOutside']}, без модели {metrics['discoveryNoModel']}, "
+            f"модель продаётся редко {metrics['discoveryUnvalued']}, подозрительно дёшево {metrics['discoverySuspicious']}")
     return True
 
 def main():
