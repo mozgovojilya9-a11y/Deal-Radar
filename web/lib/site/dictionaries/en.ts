@@ -295,6 +295,7 @@ export const en: Dictionary = {
       watches: "Watches",
       bags: "Bags & backpacks",
       eyewear: "Smart glasses",
+      lego: "LEGO",
     } as Record<string, string>,
     focus: [
       { key: "airpods", title: "Apple AirPods", models: "AirPods Max, AirPods Max 2", note: "Single earbuds, loose cases and covers are rejected." },

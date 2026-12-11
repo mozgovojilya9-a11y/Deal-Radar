@@ -293,6 +293,7 @@ export const nl = {
       watches: "Horloges",
       bags: "Tassen & rugzakken",
       eyewear: "Slimme brillen",
+      lego: "LEGO",
     } as Record<string, string>,
     focus: [
       { key: "airpods", title: "Apple AirPods", models: "AirPods Max, AirPods Max 2", note: "Losse oordopjes, losse cases en hoesjes worden afgewezen." },

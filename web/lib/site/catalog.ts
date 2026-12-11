@@ -3,7 +3,7 @@ import type { Locale } from "./i18n";
 
 /** Site group keys, in the same order as CATEGORY_GROUPS in lib/categories.ts. */
 export const GROUP_KEYS = [
-  "phones", "computers", "consoles", "audio", "cameras", "home", "smartwatches", "watches", "bags", "eyewear",
+  "phones", "computers", "consoles", "audio", "cameras", "home", "smartwatches", "watches", "bags", "eyewear", "lego",
 ] as const;
 export type GroupKey = (typeof GROUP_KEYS)[number];
 
@@ -18,6 +18,7 @@ const GROUP_BY_RU: Record<string, GroupKey> = {
   "Обычные часы": "watches",
   "Сумки и рюкзаки": "bags",
   "Очки": "eyewear",
+  "LEGO": "lego",
 };
 
 /** The app's category labels are partly Russian; the website needs Dutch and English ones. */
@@ -32,6 +33,14 @@ const LABEL_PATTERNS: Array<[RegExp, Record<Locale, (brand: string) => string>]>
 ];
 const FIXED_LABELS: Record<string, Record<Locale, string>> = {
   "Дроны DJI": { nl: "DJI-drones", en: "DJI drones" },
+  "Телефоны других моделей": { nl: "Overige telefoons", en: "Other phones" },
+  "Планшеты и e-readers": { nl: "Tablets & e-readers", en: "Tablets & e-readers" },
+  "Ноутбуки, компьютеры и мониторы": { nl: "Laptops, computers & monitoren", en: "Laptops, computers & monitors" },
+  "Видеокарты и процессоры": { nl: "Videokaarten & processors", en: "Graphics cards & CPUs" },
+  "Другие консоли и VR": { nl: "Overige consoles & VR", en: "Other consoles & VR" },
+  "Наушники, колонки и проекторы": { nl: "Koptelefoons, speakers & beamers", en: "Headphones, speakers & projectors" },
+  "Фото, видео и дроны": { nl: "Foto, video & drones", en: "Photo, video & drones" },
+  "Кофемашины и техника для дома": { nl: "Koffiemachines & huishoudtechniek", en: "Coffee machines & home tech" },
 };
 
 export function siteCategoryLabel(key: string, locale: Locale): string {

@@ -4,7 +4,15 @@ import { readFileSync } from "node:fs";
 import { href, LOCALES, pageFromSlug, SLUGS, SUB_PAGES, getDictionary } from "../lib/site/i18n";
 import { categoryGroups, siteCategoryLabel, TOTAL_SEARCHES, FOCUS_KEYS } from "../lib/site/catalog";
 
-const config = JSON.parse(readFileSync(new URL("../../config.json", import.meta.url), "utf8")) as { queries: Array<{ key: string }> };
+const config = JSON.parse(readFileSync(new URL("../../config.json", import.meta.url), "utf8")) as {
+  queries: Array<{ key: string }>;
+  discovery?: { enabled?: boolean; categories?: Record<string, unknown> };
+};
+/** Configured categories plus the discovery categories (whole Marktplaats sections). */
+const scannerKeys = [
+  ...config.queries.map((query) => query.key),
+  ...(config.discovery?.enabled ? Object.keys(config.discovery.categories || {}) : []),
+];
 
 test("every page has a unique slug per locale that resolves back to the page", () => {
   for (const locale of LOCALES) {
@@ -16,7 +24,7 @@ test("every page has a unique slug per locale that resolves back to the page", (
 });
 
 test("website categories match the scanner configuration exactly", () => {
-  const configured = new Set(config.queries.map((query) => query.key));
+  const configured = new Set(scannerKeys);
   assert.equal(TOTAL_SEARCHES, configured.size);
   for (const locale of LOCALES) {
     const listed = categoryGroups(locale).flatMap((group) => group.items.map((item) => item.key));
@@ -27,7 +35,7 @@ test("website categories match the scanner configuration exactly", () => {
 
 test("public labels are Dutch/English, never the app's Russian labels", () => {
   for (const locale of LOCALES) {
-    for (const query of config.queries) assert.doesNotMatch(siteCategoryLabel(query.key, locale), /[А-я]/, query.key);
+    for (const key of scannerKeys) assert.doesNotMatch(siteCategoryLabel(key, locale), /[А-я]/, key);
     const t = getDictionary(locale);
     for (const group of categoryGroups(locale)) assert.ok(t.categories.groups[group.key], group.key);
   }
