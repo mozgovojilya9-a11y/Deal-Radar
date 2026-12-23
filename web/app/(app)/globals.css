@@ -772,3 +772,10 @@ button.kpi:hover { border-color: var(--line-2); transform: translateY(-1px); }
 .basis-total dt { color: var(--text); font-weight: 700; }
 .basis-box .detail-muted { margin-top: 10px; }
 .basis-cheaper { margin-top: 8px; color: var(--accent); font-weight: 700; font-size: 13.5px; }
+.paywall-consent { display: flex; gap: 10px; align-items: flex-start; color: var(--soft); font-size: 13px; line-height: 1.45; }
+.paywall-consent input { margin-top: 3px; width: 18px; height: 18px; accent-color: var(--accent); flex: none; }
+.paywall-consent a { color: var(--accent); text-decoration: underline; }
+.restore-form { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface-2); }
+.restore-form label { display: grid; gap: 4px; color: var(--muted); font-size: 12px; }
+.restore-form input { min-height: 42px; padding: 0 12px; border: 1px solid var(--line-2); border-radius: var(--r-s); background: var(--surface); color: var(--text); font-size: 16px; }
+.paywall .link-button { justify-self: start; }

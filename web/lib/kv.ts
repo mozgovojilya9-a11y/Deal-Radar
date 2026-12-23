@@ -1,5 +1,5 @@
 /**
- * Minimal Upstash Redis REST client (free tier) for the trial start dates. Works with the variables
+  * Minimal Upstash Redis REST client (free tier) for Paddle subscription caches and the catalogue ids. Works with the variables
  * the Vercel Upstash integration creates: UPSTASH_REDIS_REST_URL/TOKEN or KV_REST_API_URL/TOKEN.
  */
 const url = () => process.env.UPSTASH_REDIS_REST_URL || process.env.KV_REST_API_URL || "";
@@ -26,4 +26,15 @@ export async function kvGet(key: string): Promise<string | null> {
 export async function kvSetOnce(key: string, value: string): Promise<string> {
   await command(["SET", key, value, "NX"]);
   return (await kvGet(key)) ?? value;
+}
+
+/** Stores a value, optionally expiring after `ttlSeconds`. */
+export async function kvSet(key: string, value: string, ttlSeconds?: number): Promise<void> {
+  await command(ttlSeconds ? ["SET", key, value, "EX", ttlSeconds] : ["SET", key, value]);
+}
+
+export async function kvGetJson<T>(key: string): Promise<T | null> {
+  const raw = await kvGet(key);
+  if (!raw) return null;
+  try { return JSON.parse(raw) as T; } catch { return null; }
 }

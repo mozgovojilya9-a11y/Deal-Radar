@@ -1,9 +1,9 @@
 import { timingSafeEqual } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { forgetAccess } from "@/lib/access";
-import { checkoutProblem, parsePayload } from "@/lib/subscription";
+import { checkoutProblem, parsePayload, subscriptionFrom } from "@/lib/subscription";
 import { PAYSUPPORT_TEXT, TERMS_TEXT } from "@/lib/terms";
-import { botCall, forgetStarTransactions, webhookSecret } from "@/lib/telegram-bot";
+import { botCall, forgetStarTransactions, starTransactions, webhookSecret } from "@/lib/telegram-bot";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -31,19 +31,24 @@ export async function POST(request: NextRequest) {
   if (!update) return NextResponse.json({ ok: true });
   try {
     if (update.pre_checkout_query) {
-      const problem = checkoutProblem(update.pre_checkout_query);
+      let problem = checkoutProblem(update.pre_checkout_query);
+      // Half price once: a second "first month" is refused even if the invoice was created earlier.
+      if (!problem && parsePayload(update.pre_checkout_query.invoice_payload)?.plan === "intro"
+          && subscriptionFrom(await starTransactions(), String(update.pre_checkout_query.from.id)).everPaid) {
+        problem = "Скидка на первый месяц уже использована.";
+      }
       await botCall("answerPreCheckoutQuery", { pre_checkout_query_id: update.pre_checkout_query.id, ok: !problem, ...(problem ? { error_message: problem } : {}) });
     }
     const message = update.message;
     const payment = message?.successful_payment;
     if (message && payment) {
       forgetStarTransactions();
-      if (message.from) forgetAccess(String(message.from.id));
+      if (message.from) forgetAccess({ telegramId: String(message.from.id) });
       const plan = parsePayload(payment.invoice_payload)?.plan;
       const until = payment.subscription_expiration_date ? new Date(payment.subscription_expiration_date * 1000).toLocaleDateString("ru-RU") : null;
       await send(message.chat.id, payment.is_recurring && !payment.is_first_recurring
         ? "⭐ Подписка Deal Radar продлена" + (until ? " до " + until : "") + ". Спасибо!"
-        : "⭐ Спасибо! Подписка Deal Radar «" + (plan === "year" ? "год" : "месяц") + "» активна" + (until ? " до " + until : "") + ". Откройте приложение — все сделки уже доступны.");
+        : "⭐ Спасибо! Подписка Deal Radar «" + (plan === "year" ? "год" : plan === "intro" ? "первый месяц" : "месяц") + "» активна" + (until ? " до " + until : "") + ". Откройте приложение — все сделки уже доступны.");
     } else if (message?.text) {
       const command = message.text.trim().split(/[\s@]/)[0].toLowerCase();
       if (command === "/terms") await send(message.chat.id, TERMS_TEXT);

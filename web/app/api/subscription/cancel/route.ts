@@ -18,7 +18,7 @@ export async function POST(request: NextRequest) {
     if (!subscription.chargeId) return NextResponse.json({ error: "Ежемесячной подписки не найдено." }, { status: 404, headers: HEADERS });
     await botCall("editUserStarSubscription", { user_id: Number(userId), telegram_payment_charge_id: subscription.chargeId, is_canceled: body.resume !== true });
     forgetStarTransactions();
-    forgetAccess(userId);
+    forgetAccess({ telegramId: userId });
     return NextResponse.json({ ok: true, canceled: body.resume !== true, until: subscription.until }, { headers: HEADERS });
   } catch (error) {
     console.error("editUserStarSubscription failed:", error instanceof Error ? error.message : error);

@@ -1,15 +1,20 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { kvConfigured, kvGet, kvSetOnce } from "./kv";
-import { accessFrom, hasFullAccess, subscriptionFrom, type Access } from "./subscription";
+import { kvConfigured } from "./kv";
+import { paddleConfigured, recordForCustomer } from "./paddle";
+import { readSession, SESSION_COOKIE, sessionsConfigured } from "./session";
+import { accessFrom, hasFullAccess, subscriptionFrom, type Access, type PaddleRecord, type Subscription } from "./subscription";
 import { starTransactions } from "./telegram-bot";
 import { verifyInitData } from "./telegram-auth";
 
 /**
- * The paywall is on only when explicitly enabled and fully configured (bot token for payments,
- * Upstash for trial dates). Until then the app stays open exactly as before.
+ * The paywall is on only when explicitly enabled and a way to pay is configured: Telegram Stars
+ * (bot token) and/or Paddle (keys plus a session secret). Upstash keeps Paddle caches and ids.
+ * Until then the app stays open exactly as before.
  */
 export function paywallEnabled(): boolean {
-  return process.env.PAYWALL_ENABLED === "1" && Boolean(process.env.TELEGRAM_TOKEN) && kvConfigured();
+  const stars = Boolean(process.env.TELEGRAM_TOKEN);
+  const paddle = paddleConfigured() && sessionsConfigured();
+  return process.env.PAYWALL_ENABLED === "1" && kvConfigured() && (stars || paddle);
 }
 
 export function requestInitData(request: NextRequest, body?: { initData?: unknown }): string {
@@ -21,40 +26,62 @@ export function telegramUser(initData: string): string | null {
   return token ? verifyInitData(initData, token) : null;
 }
 
-const memo = new Map<string, { at: number; access: Access }>();
+/** Who is asking: a Telegram user (Mini App), a Paddle customer (this device's session), or both. */
+export type Viewer = { telegramId: string | null; customerId: string | null };
 
-/** Access of one Telegram user. `startTrial` begins the 3-day trial on the first visit. */
-export async function accessFor(userId: string, { startTrial = false } = {}): Promise<Access> {
-  if (!paywallEnabled()) return accessFrom({ paywall: false, subscription: null, trialStartedAt: null });
-  const cached = memo.get(userId);
-  if (cached && Date.now() - cached.at < 30_000 && (!startTrial || cached.access.trialEndsAt)) return cached.access;
-  const key = "trial:" + userId;
-  const trialRaw = startTrial ? await kvSetOnce(key, String(Date.now())) : await kvGet(key);
-  const trialStartedAt = trialRaw && Number.isFinite(Number(trialRaw)) ? Number(trialRaw) : null;
-  let access = accessFrom({ paywall: true, subscription: subscriptionFrom(await starTransactions(), userId), trialStartedAt });
-  // A payment may have reached another server instance: before locking, check Telegram again.
-  if (!hasFullAccess(access)) access = accessFrom({ paywall: true, subscription: subscriptionFrom(await starTransactions({ fresh: true }), userId), trialStartedAt });
-  memo.set(userId, { at: Date.now(), access });
-  if (memo.size > 5000) memo.delete(memo.keys().next().value as string);
-  return access;
+export function viewerOf(request: NextRequest, body?: { initData?: unknown }): Viewer {
+  return {
+    telegramId: telegramUser(requestInitData(request, body)),
+    customerId: readSession(request.cookies.get(SESSION_COOKIE)?.value),
+  };
 }
 
-export function forgetAccess(userId: string): void {
-  memo.delete(userId);
+const memo = new Map<string, { at: number; access: Access; stars: Subscription | null; paddle: PaddleRecord | null }>();
+const keyOf = (viewer: Viewer) => (viewer.telegramId || "-") + "|" + (viewer.customerId || "-");
+
+async function sources(viewer: Viewer, fresh: boolean) {
+  const [stars, paddle] = await Promise.all([
+    viewer.telegramId && process.env.TELEGRAM_TOKEN ? starTransactions({ fresh }).then((rows) => subscriptionFrom(rows, viewer.telegramId as string)) : null,
+    viewer.customerId && paddleConfigured() ? recordForCustomer(viewer.customerId, { fresh }) : null,
+  ]);
+  return { stars, paddle };
+}
+
+/** Access of a viewer from both payment sources. Before locking, both are checked again fresh. */
+export async function accessOf(viewer: Viewer): Promise<{ access: Access; stars: Subscription | null; paddle: PaddleRecord | null }> {
+  if (!paywallEnabled()) return { access: accessFrom({ paywall: false }), stars: null, paddle: null };
+  const cached = memo.get(keyOf(viewer));
+  if (cached && Date.now() - cached.at < 30_000) return cached;
+  let found = await sources(viewer, false);
+  let access = accessFrom({ paywall: true, ...found });
+  // A payment may have reached another server instance or Paddle a moment ago.
+  if (!hasFullAccess(access) && (viewer.telegramId || viewer.customerId)) {
+    found = await sources(viewer, true);
+    access = accessFrom({ paywall: true, ...found });
+  }
+  const entry = { at: Date.now(), access, ...found };
+  memo.set(keyOf(viewer), entry);
+  if (memo.size > 5000) memo.delete(memo.keys().next().value as string);
+  return entry;
+}
+
+export function forgetAccess(viewer: Partial<Viewer>): void {
+  for (const key of memo.keys()) {
+    const [telegramId, customerId] = key.split("|");
+    if ((viewer.telegramId && telegramId === viewer.telegramId) || (viewer.customerId && customerId === viewer.customerId)) memo.delete(key);
+  }
 }
 
 const HEADERS = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 
 /**
  * Guard for paid API routes: null when the request may proceed, otherwise the response to return
- * (401 outside Telegram, 402 without a subscription or trial, 503 when the check itself failed).
+ * (402 without a subscription, 503 when the check itself failed).
  */
 export async function requireAccess(request: NextRequest, body?: { initData?: unknown }): Promise<NextResponse | null> {
   if (!paywallEnabled()) return null;
-  const userId = telegramUser(requestInitData(request, body));
-  if (!userId) return NextResponse.json({ error: "Откройте Deal Radar в Telegram.", paywall: true }, { status: 401, headers: HEADERS });
   try {
-    const access = await accessFor(userId);
+    const { access } = await accessOf(viewerOf(request, body));
     return hasFullAccess(access) ? null
       : NextResponse.json({ error: "Нужна подписка Deal Radar.", paywall: true, access }, { status: 402, headers: HEADERS });
   } catch (error) {

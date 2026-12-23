@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { paywallEnabled, requestInitData, telegramUser } from "@/lib/access";
-import { invoicePayload, PLANS, SUBSCRIPTION_PERIOD, type PlanKey } from "@/lib/subscription";
-import { botCall } from "@/lib/telegram-bot";
+import { invoicePayload, PLANS, SUBSCRIPTION_PERIOD, subscriptionFrom, type PlanKey } from "@/lib/subscription";
+import { botCall, starTransactions } from "@/lib/telegram-bot";
 import { rateAllowed } from "@/lib/telegram-auth";
 
 export const runtime = "nodejs";
@@ -14,10 +14,14 @@ export async function POST(request: NextRequest) {
   if (!paywallEnabled()) return NextResponse.json({ error: "Подписка сейчас не требуется." }, { status: 409, headers: HEADERS });
   const userId = telegramUser(requestInitData(request, body));
   if (!userId) return NextResponse.json({ error: "Откройте Deal Radar в Telegram." }, { status: 401, headers: HEADERS });
-  if (body.plan !== "month" && body.plan !== "year") return NextResponse.json({ error: "Неизвестный тариф." }, { status: 400, headers: HEADERS });
+  if (body.plan !== "intro" && body.plan !== "month" && body.plan !== "year") return NextResponse.json({ error: "Неизвестный тариф." }, { status: 400, headers: HEADERS });
   if (!rateAllowed("invoice:" + userId, 6)) return NextResponse.json({ error: "Слишком часто. Попробуйте через минуту." }, { status: 429, headers: HEADERS });
   const plan = PLANS[body.plan as PlanKey];
   try {
+    // The half-price first month is for people who have never paid.
+    if (plan.key === "intro" && subscriptionFrom(await starTransactions({ fresh: true }), userId).everPaid) {
+      return NextResponse.json({ error: "Скидка на первый месяц уже использована. Выберите месяц или год." }, { status: 409, headers: HEADERS });
+    }
     const link = await botCall<string>("createInvoiceLink", {
       title: plan.title, description: plan.description, payload: invoicePayload(plan.key, userId),
       currency: "XTR", prices: [{ label: plan.title, amount: plan.stars }],

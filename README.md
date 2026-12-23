@@ -95,38 +95,44 @@ npm run build
 npm run dev
 ```
 
-## Subscription (Telegram Stars)
+## Subscription (Paddle on the web and in the apps, Telegram Stars in Telegram)
 
-Deal Radar Pro costs **1,000 Stars per month** (renews every 30 days; Telegram allows no other subscription period) or
-**10,000 Stars per year** (one payment for 365 days, no renewal). New Telegram users get **3 days free**. Without a
-subscription or trial the app shows the overview figures and the plans; the catalogue, search, analytics and the AI
-advisor answer only to subscribers.
+Everything is paid; there is no free trial. The first month is half price, once per buyer.
 
-- **Payments:** `createInvoiceLink` in Stars (`/api/subscription/invoice`), opened in the Mini App with `openInvoice`.
-  The bot webhook (`/api/telegram/webhook`) answers `pre_checkout_query` (plan, buyer and amount must match) and
-  replies to `/terms` and `/paysupport`, which Telegram requires for digital goods.
-- **Who paid** is read from Telegram itself (`getStarTransactions`, `web/lib/subscription.ts`); refunds cancel the
-  refunded payment. No payment database.
-- **Trial dates** are kept in Upstash Redis (free tier).
-- **Protected data:** with `FEED_KEY` the scanner seals the published feed (gzip + AES-256-GCM), so it can no longer be
-  read from the public GitHub branch. Paid API answers are `private, no-store`. The public website shows only deals
-  found at least 48 hours ago.
-- **Alerts:** with `PAYWALL_ENABLED=1` the scanner sends new Best/Good deals and price drops to every paying subscriber
-  as well as to `TELEGRAM_CHAT_ID`.
+| Where | Month | First month | Year | Seller keeps |
+|---|---|---|---|---|
+| Website, desktop and Android apps — **Paddle** | €20, renews | €10 (−50% discount on the first transaction) | €200, renews (2 months free) | ≈ 92% (Paddle: 5% + $0.50; Paddle is the merchant of record and handles VAT) |
+| Telegram Mini App — **Stars** | 1,000 ⭐, renews every 30 days | 500 ⭐, one-time, 30 days | 10,000 ⭐, one-time, 365 days | ≈ 55–60% |
 
-The paywall stays **off** until all of the following are done; until then the app works exactly as before.
+Telegram requires Stars for digital goods sold inside a Mini App, so Telegram users pay in Stars; Paddle buyers can
+also use their subscription inside the Mini App by signing in with their receipt.
 
-1. Vercel → Storage → add **Upstash Redis** (free) to the project; it creates `UPSTASH_REDIS_REST_URL/TOKEN`
-   (or `KV_REST_API_URL/TOKEN`, both work).
-2. Generate a long random key, e.g. `openssl rand -base64 32`, and add it as `FEED_KEY` in **both** Vercel
-   (Environment Variables) and GitHub (Settings → Secrets → Actions). The values must be identical.
-3. Make sure `CRON_SECRET` (≥16 characters) and `TELEGRAM_TOKEN` are set in Vercel, redeploy, then open
-   `https://<app>/api/telegram/setup?key=<CRON_SECRET>` once: it points the bot webhook at the app and registers
-   `/start`, `/terms`, `/paysupport`.
-4. Test a purchase yourself, then switch the paywall on: Vercel `PAYWALL_ENABLED=1` (redeploy) and GitHub
-   Settings → Variables → Actions `PAYWALL_ENABLED=1` (subscriber alerts).
+- **No accounts, no e-mails sent by us.** After Paddle checkout the paid transaction gives the device a signed session
+  cookie (`/api/paddle/claim`). On another device the buyer signs in with their e-mail plus the invoice number from
+  Paddle's receipt (`/api/paddle/restore`). Paddle's customer portal (`/api/paddle/portal`) handles payment method,
+  invoices and cancellation.
+- **Who paid:** Paddle subscription status (cached 10 minutes in Upstash, checked again before locking anyone out;
+  past-due keeps access 3 days) and the bot's Star transactions. `web/lib/subscription.ts` combines both.
+- **Protected data:** without access the catalogue returns counts only; search, analytics and the AI advisor answer 402.
+  With `FEED_KEY` the published feed is sealed. The public website shows deals at least 48 hours old.
+- **EU consumer rules:** the buyer ticks that the service starts immediately (right of withdrawal lapses) before a plan
+  can be chosen.
 
-The local scanner script needs the same `FEED_KEY` in its environment once the feed is sealed.
+### Switching it on
+
+The paywall stays **off** until all steps are done; until then the app is free as before.
+
+1. Create a Paddle account (individuals are accepted; Paddle reviews the product first). Start in **sandbox**.
+2. In Vercel set `PADDLE_API_KEY` (server API key), `PADDLE_CLIENT_TOKEN` (client-side token), `PADDLE_ENV`
+   (`sandbox`, later `production`), `SESSION_SECRET` (any long random string), and connect **Upstash Redis** (free).
+3. Redeploy, then open `https://<app>/api/paddle/setup?key=<CRON_SECRET>` once: it creates the product, the €20 and
+   €200 prices and the first-month discount, and remembers their ids. Running it again changes nothing.
+4. In Paddle add the app's domain to the approved checkout domains, make a sandbox test purchase, then repeat
+   steps 2–3 with production keys and `PADDLE_ENV=production`.
+5. For Stars: `TELEGRAM_TOKEN` and once `https://<app>/api/telegram/setup?key=<CRON_SECRET>` (webhook, `/terms`,
+   `/paysupport`).
+6. Switch on: Vercel `PAYWALL_ENABLED=1` (redeploy). Optional: `FEED_KEY` in Vercel and GitHub to seal the feed, and
+   GitHub variable `PAYWALL_ENABLED=1` so Stars subscribers get Telegram alerts.
 
 ## Radar quality: clean model names, deal score, price drops
 

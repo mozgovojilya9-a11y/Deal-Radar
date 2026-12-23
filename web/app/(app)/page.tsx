@@ -15,7 +15,7 @@ import { ProfileTab, type TelegramProfile } from "./components/tabs/ProfileTab";
 import { SavedTab } from "./components/tabs/SavedTab";
 import { InstallPrompt } from "./components/InstallPrompt";
 import { useTelegramTheme } from "./components/theme";
-import { Paywall, SubscriptionCard, TrialBanner, useSubscription } from "./components/Subscription";
+import { Paywall, StatusBanner, SubscriptionCard, useSubscription } from "./components/Subscription";
 import { Icon, type IconName } from "./components/ui";
 
 type Tab = "overview" | "home" | "explore" | "analytics" | "saved" | "profile";
@@ -207,7 +207,7 @@ export default function HomePage() {
         <button type="button" className={"icon-button" + (tab === "profile" ? " on" : "")} onClick={() => openTab("profile")} aria-label="Профиль и настройки"><Icon name="sliders" size={18} /></button>
       </header>
 
-      <TrialBanner subscription={subscription} onUpgrade={() => setPaywallOpen(true)} />
+      <StatusBanner subscription={subscription} onUpgrade={() => setPaywallOpen(true)} />
       <InstallPrompt />
 
       <div className="tab-view" key={tab}>

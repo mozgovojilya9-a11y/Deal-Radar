@@ -117,7 +117,7 @@ class NotifyTest(unittest.TestCase):
 
 
 def star_payment(user, plan, date, amount=None, period=None):
-    stars = {"month": 1000, "year": 10000}[plan]
+    stars = {"intro": 500, "month": 1000, "year": 10000}[plan]
     return {"id": f"c{user}{date}", "amount": amount or stars, "date": date,
             "source": {"type": "user", "user": {"id": user}, "invoice_payload": f"dr1:{plan}:{user}", "subscription_period": period}}
 
@@ -130,13 +130,15 @@ class SubscriberTest(unittest.TestCase):
         rows = [
             star_payment(1, "month", self.NOW - 10 * day, period=2592000),   # active
             star_payment(2, "month", self.NOW - 40 * day),                   # lapsed
+            star_payment(8, "intro", self.NOW - 20 * day, amount=500),       # half-price first month, active
+            star_payment(9, "intro", self.NOW - 31 * day, amount=500),       # first month over
             star_payment(3, "year", self.NOW - 200 * day),                   # active
             star_payment(4, "year", self.NOW - day),                         # refunded below
             {"id": "r4", "amount": 10000, "date": self.NOW, "receiver": {"type": "user", "user": {"id": 4}}},
             star_payment(5, "year", self.NOW - day, amount=500),             # underpaid
             {**star_payment(6, "year", self.NOW - day), "source": {"type": "user", "user": {"id": 6}, "invoice_payload": "dr1:year:7"}},
         ]
-        self.assertEqual(bot.active_subscribers(rows, self.NOW), {"1", "3"})
+        self.assertEqual(bot.active_subscribers(rows, self.NOW), {"1", "3", "8"})
 
 
 class SubscriberAlertTest(NotifyTest):

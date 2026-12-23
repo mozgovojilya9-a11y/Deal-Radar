@@ -3008,8 +3008,8 @@ def deal_message(deal, upgraded=False, dropped=False):
     return "\n".join(lines)
 
 
-SUBSCRIPTION_PLANS = {"month": (1000, 2592000), "year": (10000, 365 * 86400)}
-PAYLOAD_RE = re.compile(r"^dr1:(month|year):(\d{1,20})$")
+SUBSCRIPTION_PLANS = {"intro": (500, 30 * 86400), "month": (1000, 2592000), "year": (10000, 365 * 86400)}
+PAYLOAD_RE = re.compile(r"^dr1:(intro|month|year):(\d{1,20})$")
 
 
 def fetch_star_transactions(token, max_pages=100):

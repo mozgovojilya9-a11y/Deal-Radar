@@ -4,7 +4,7 @@ import { haversineKm, parseCoordinate } from "@/lib/geo";
 import { dealScore } from "@/lib/score";
 import { catalogMatcher } from "@/lib/catalog-search";
 import { needsAuthCheck } from "@/lib/authenticity";
-import { accessFor, paywallEnabled, requestInitData, telegramUser } from "@/lib/access";
+import { accessOf, paywallEnabled, viewerOf } from "@/lib/access";
 import { fetchFeed } from "@/lib/feed-source";
 import { hasFullAccess, type Access } from "@/lib/subscription";
 
@@ -120,17 +120,14 @@ function cardOnly(deal: Deal): Record<string, unknown> {
  */
 export async function GET(request: NextRequest) {
   try {
-    // Paywall: without a subscription or trial the catalogue answers with counts only, no listings.
+    // Paywall: without a subscription the catalogue answers with counts only, no listings.
     const paywall = paywallEnabled();
     let access: Access | null = null;
     if (paywall) {
-      const userId = telegramUser(requestInitData(request));
-      if (userId) {
-        try { access = await accessFor(userId); }
-        catch (error) {
-          console.error("access check failed:", error instanceof Error ? error.message : error);
-          return NextResponse.json({ error: "Не удалось проверить подписку. Попробуйте через минуту." }, { status: 503, headers: { "Cache-Control": "no-store" } });
-        }
+      try { access = (await accessOf(viewerOf(request))).access; }
+      catch (error) {
+        console.error("access check failed:", error instanceof Error ? error.message : error);
+        return NextResponse.json({ error: "Не удалось проверить подписку. Попробуйте через минуту." }, { status: 503, headers: { "Cache-Control": "no-store" } });
       }
     }
     const locked = paywall && !(access && hasFullAccess(access));
