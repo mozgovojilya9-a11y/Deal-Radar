@@ -2951,21 +2951,41 @@ TELEGRAM_LIMIT_SECONDS = 1.2
 STATUS_RANK = {"good": 1, "strong": 2}
 
 
-def send_telegram(token, chat_id, text, button=None):
-    """Sends one HTML message; the bot token is never written to the log."""
-    payload = {"chat_id": chat_id, "text": text[:4000], "parse_mode": "HTML", "disable_web_page_preview": False}
-    if button:
-        payload["reply_markup"] = {"inline_keyboard": [[{"text": button[0], "url": button[1]}]]}
-    request = urllib.request.Request(f"https://api.telegram.org/bot{token}/sendMessage",
+TELEGRAM_CAPTION_LIMIT = 1024
+
+
+def telegram_photo_url(url):
+    """A listing photo Telegram can download: https only, Marktplaats images in their larger size (_85)."""
+    if not isinstance(url, str) or not url.startswith("https://"):
+        return None
+    return re.sub(r"(rule=ecg_mp_eps\$_)8\d(\.jpg)", r"\g<1>85\g<2>", url)
+
+
+def _telegram_post(token, method, payload):
+    request = urllib.request.Request(f"https://api.telegram.org/bot{token}/{method}",
                                      data=json.dumps(payload).encode("utf-8"), headers={"Content-Type": "application/json"})
     try:
         with urllib.request.urlopen(request, timeout=15) as response:
             return 200 <= response.status < 300
     except urllib.error.HTTPError as exc:
-        log(f"Telegram отклонил сообщение: HTTP {exc.code}")
+        log(f"Telegram отклонил {method}: HTTP {exc.code}")
     except (urllib.error.URLError, OSError) as exc:
         log(f"Telegram недоступен: {type(exc).__name__}")
     return False
+
+
+def send_telegram(token, chat_id, text, button=None, photo=None):
+    """Sends one HTML message, as a photo with the text as caption when a photo is given.
+
+    If Telegram cannot fetch the photo (or the text is longer than a caption may be), the same text
+    goes out as a plain message, so an alert is never lost over a picture. The token is never logged.
+    """
+    markup = {"reply_markup": {"inline_keyboard": [[{"text": button[0], "url": button[1]}]]}} if button else {}
+    if photo and len(text) <= TELEGRAM_CAPTION_LIMIT:
+        if _telegram_post(token, "sendPhoto", {"chat_id": chat_id, "photo": photo, "caption": text, "parse_mode": "HTML", **markup}):
+            return True
+    return _telegram_post(token, "sendMessage", {"chat_id": chat_id, "text": text[:4000], "parse_mode": "HTML",
+                                                 "disable_web_page_preview": False, **markup})
 
 
 def euro_text(value):
@@ -3054,13 +3074,13 @@ def notify_new_deals(db, deals, cfg, now):
     if not chat_id and not subscribers:
         return
 
-    def deliver(text, button=None):
+    def deliver(text, button=None, photo=None):
         """The owner's chat decides success (a failed send is retried next run); subscribers are best effort."""
-        delivered = send_telegram(token, chat_id, text, button) if chat_id else True
+        delivered = send_telegram(token, chat_id, text, button, photo=photo) if chat_id else True
         if delivered:
             for subscriber in subscribers:
                 time.sleep(0.05)
-                send_telegram(token, subscriber, text, button)
+                send_telegram(token, subscriber, text, button, photo=photo)
         return delivered
 
     categories = set(settings.get("categories") or [])
@@ -3101,7 +3121,7 @@ def notify_new_deals(db, deals, cfg, now):
     for index, deal in enumerate(fresh[:limit]):
         if index:
             time.sleep(TELEGRAM_LIMIT_SECONDS)
-        if not deliver(deal_message(deal, deal["listing_id"] in known and deal["listing_id"] not in price_drops, deal["listing_id"] in price_drops), ("Открыть на Marktplaats", deal["listing_url"])):
+        if not deliver(deal_message(deal, deal["listing_id"] in known and deal["listing_id"] not in price_drops, deal["listing_id"] in price_drops), ("Открыть на Marktplaats", deal["listing_url"]), photo=telegram_photo_url(deal.get("image_url"))):
             db.commit()
             return
         remember(deal)

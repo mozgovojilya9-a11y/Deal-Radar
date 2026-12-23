@@ -1,4 +1,5 @@
 """Telegram alerts: what is sent, when, and that nothing is lost or repeated. No network."""
+import json
 import os
 import sqlite3
 import sys
@@ -23,6 +24,7 @@ class NotifyTest(unittest.TestCase):
         self.db = sqlite3.connect(":memory:")
         self.db.execute("CREATE TABLE notified(id TEXT PRIMARY KEY, status TEXT, ts INTEGER)")
         self.sent = []
+        self.photos = []
         self.answer = True
         self.patches = [mock.patch.object(bot, "send_telegram", self.fake_send), mock.patch.object(bot.time, "sleep", lambda *_: None),
                         mock.patch.dict(os.environ, ENV)]
@@ -33,14 +35,16 @@ class NotifyTest(unittest.TestCase):
         for patch in reversed(self.patches):
             patch.stop()
 
-    def fake_send(self, _token, _chat, text, button=None):
+    def fake_send(self, _token, _chat, text, button=None, photo=None):
         if self.answer:
             self.sent.append(text)
+            self.photos.append(photo)
         return self.answer
 
     def enable(self, deals=()):
         bot.notify_new_deals(self.db, list(deals), CFG, 1)
         self.sent.clear()
+        self.photos.clear()
 
     def test_first_run_announces_instead_of_flooding(self):
         bot.notify_new_deals(self.db, [deal("a"), deal("b"), deal("c")], CFG, 1)
@@ -142,7 +146,7 @@ class SubscriberAlertTest(NotifyTest):
         self.fake_send_chats = chats
         with mock.patch.dict(os.environ, {"PAYWALL_ENABLED": "1"}), \
                 mock.patch.object(bot, "fetch_star_transactions", return_value=[star_payment(55, "year", 2)]), \
-                mock.patch.object(bot, "send_telegram", lambda _t, chat, text, button=None: chats.append(chat) or True):
+                mock.patch.object(bot, "send_telegram", lambda _t, chat, text, button=None, photo=None: chats.append(chat) or True):
             bot.notify_new_deals(self.db, [deal("old"), deal("new")], CFG, 3)
         self.assertEqual(chats, ["1", "55"])
 
@@ -152,6 +156,24 @@ class SubscriberAlertTest(NotifyTest):
             bot.notify_new_deals(self.db, [deal("old"), deal("new")], CFG, 3)
         fetch.assert_not_called()
         self.assertEqual(len(self.sent), 1)
+
+
+class PhotoAlertTest(NotifyTest):
+    def test_deal_alert_carries_the_listing_photo_in_large_size(self):
+        self.enable([deal("old")])
+        image = "https://images.marktplaats.com/api/v1/hz-mp-pro-listing/images/abc?rule=ecg_mp_eps$_83.jpg"
+        bot.notify_new_deals(self.db, [deal("old"), deal("new", image_url=image)], CFG, 2)
+        self.assertEqual(self.photos, ["https://images.marktplaats.com/api/v1/hz-mp-pro-listing/images/abc?rule=ecg_mp_eps$_85.jpg"])
+
+    def test_deal_without_photo_and_summary_lines_stay_text(self):
+        self.enable([deal("old")])
+        bot.notify_new_deals(self.db, [deal("old"), deal("new"), deal("x", image_url="http://insecure/1.jpg")], CFG, 2)
+        self.assertEqual(self.photos, [None, None])
+
+    def test_photo_url_rules(self):
+        self.assertIsNone(bot.telegram_photo_url(None))
+        self.assertIsNone(bot.telegram_photo_url("http://x/1.jpg"))
+        self.assertEqual(bot.telegram_photo_url("https://cdn.example/1.jpg"), "https://cdn.example/1.jpg")
 
 
 class SendTest(unittest.TestCase):
@@ -166,3 +188,40 @@ class SendTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class SendPhotoTest(unittest.TestCase):
+    def setUp(self):
+        self.requests = []
+        self.fail_photo = False
+
+        def fake_urlopen(request, timeout=15):
+            self.requests.append((request.full_url.rsplit("/", 1)[-1], json.loads(request.data)))
+            if self.fail_photo and request.full_url.endswith("/sendPhoto"):
+                raise bot.urllib.error.HTTPError(request.full_url, 400, "Bad Request", {}, None)
+            return mock.MagicMock(status=200, __enter__=lambda self_: self_, __exit__=lambda *a: False)
+
+        self.patch = mock.patch.object(bot.urllib.request, "urlopen", fake_urlopen)
+        self.patch.start()
+        self.log = mock.patch.object(bot, "log", lambda *a: None)
+        self.log.start()
+
+    def tearDown(self):
+        self.log.stop()
+        self.patch.stop()
+
+    def test_photo_is_sent_with_the_text_as_caption_and_the_button(self):
+        self.assertTrue(bot.send_telegram("T", "1", "<b>PS5</b> €300", ("Открыть", "https://m.nl/1"), photo="https://img/1.jpg"))
+        method, body = self.requests[0]
+        self.assertEqual(method, "sendPhoto")
+        self.assertEqual((body["photo"], body["caption"], body["parse_mode"]), ("https://img/1.jpg", "<b>PS5</b> €300", "HTML"))
+        self.assertEqual(body["reply_markup"]["inline_keyboard"][0][0]["url"], "https://m.nl/1")
+
+    def test_rejected_photo_falls_back_to_a_text_message(self):
+        self.fail_photo = True
+        self.assertTrue(bot.send_telegram("T", "1", "text", photo="https://img/broken.jpg"))
+        self.assertEqual([method for method, _ in self.requests], ["sendPhoto", "sendMessage"])
+
+    def test_caption_over_the_telegram_limit_is_sent_as_text(self):
+        bot.send_telegram("T", "1", "x" * 1100, photo="https://img/1.jpg")
+        self.assertEqual([method for method, _ in self.requests], ["sendMessage"])
