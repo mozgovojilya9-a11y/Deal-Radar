@@ -68,7 +68,7 @@ class WordingTest(unittest.TestCase):
         for title, text in (("Iphone 16 Pro Max 256GB", "Heeft helaas schade, camera's werken niet"),
                             ("iPhone 12 Pro", "Schade aan zowel het voor- als achterglas. Verder werkt alles"),
                             ("Iphone 14 pro 512GB", "Streep in scherm en achter kant stuk"), ("Iphone 14", "Er zit een klein scheurtje aan de rand"),
-                            ("Roze iPhone 15 plus icloud !!", "Zo te koop"), ("Dyson V15", "werkt goed, maar hapert af en toe"),
+                            ("Sony A7IV", "LCD heeft een kleine drukvlek"), ("Roze iPhone 15 plus icloud !!", "Zo te koop"), ("Dyson V15", "werkt goed, maar hapert af en toe"),
                             ("Sony FE 70-200mm f/4", "Lens heeft paar kleine krasjes")):
             self.assertTrue(reject(title, text), title)
         for title, text in (("iPhone 12", "voor- en achterkant zijn volledig onbeschadigd, onbeschadigde screenprotector"),
@@ -79,6 +79,21 @@ class WordingTest(unittest.TestCase):
                             ("iPhone 15", "Scherm is netjes en vrij van krassen of beschadigingen"),
                             ("iPhone 15", "zonder zichtbare gebruikssporen of beschadigingen"), ("JBL Flip 6", "2 beschikbaar, 40 per stuk"), ("iPhone 13", "geen barsten, scheuren of strepen")):
             self.assertFalse(reject(title, text), title + text)
+
+    def test_a_pro_controller_is_no_ps5_pro(self):
+        q = QUERIES["ps5"]
+        self.assertFalse(bot.title_matches_query(q, "Playstation 5 met pro controller"))
+        self.assertEqual(bot.model_group_for(q, "PS5 slim met pro controller", ""), "slim")
+        self.assertTrue(bot.title_matches_query(q, "PlayStation 5 Pro 2TB + pro controller"))
+        self.assertEqual(bot.model_group_for(q, "PlayStation 5 Pro 2TB", ""), "pro")
+
+    def test_ipad_needs_its_generation(self):
+        import re
+        rx = QUERIES["ipad"]["generation_regex"]
+        for text in ("iPad Air M2", "iPad 10e generatie", "iPad mini 6", "iPad 9th gen", "iPad Pro 2021", "iPad gen 7"):
+            self.assertTrue(re.search(rx, text, re.I), text)
+        for text in ("Apple iPad Mini Spacegrijs 64GB", "iPad Pro 11 inch"):
+            self.assertFalse(re.search(rx, text, re.I), text)
 
     def test_sealed_far_below_the_shop_price_is_checked(self):
         item = {"title": "iPhone 17 Pro Max 1TB", "price": 900, "text": "nog volledig verzegeld in de doos", "new_price": 1741}

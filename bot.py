@@ -33,7 +33,7 @@ SCANNER_DATA_VERSION = "4"
 # Raise when valuation rules change: Good/Strong deals decided under older rules are re-checked at once.
 # 4: authenticity check (possible fakes are held for a manual check).
 # 5: market value from the new price, Marktplaats listings in the same condition and used prices abroad.
-VALUATION_RULES = 7
+VALUATION_RULES = 8
 # Raise when the external price search changes: models it found nothing for are searched again at once.
 # 3: BCC.nl and Google Search (Gemini) for shop prices; used value capped by the new price.
 RESEARCH_RULES = 3
@@ -65,6 +65,7 @@ DAMAGE_RE = re.compile(
     r"\b(?:schade|beschadig(?:d|de|ing|ingen))\b|\bwerk(?:t|en)\s+(?:helaas\s+)?niet\b(?!\s+(?:op|met|voor|zonder)\b)|\bscheur(?:en|tje|tjes)?\b"
     r"|\bhaper(?:t|en|ingen)\b|\b(?:streep|strepen|streepje|lijn|lijnen|vlek|vlekken)\s+(?:in|op|over)\s+(?:het\s+|de\s+)?(?:beeld)?(?:scherm|display|beeld)\b"
     r"|\b(?:is|zijn|kant|achterkant|achterglas|voorglas|glas|scherm|camera'?s?|accu|lens|knop|poort)\s+(?:helaas\s+)?stuk\b"
+    r"|\b(?:drukvlek|drukplek|inbrand)\w*\b|\bdoor\s+een\s+val\b|\b(?:is|een\s+keer|eens)\s+gevallen\b"
     r"|\bcracked\b|\bbroken\b|\bdamaged\b", re.I)
 # Not damage of the item: transport conditions, protection, a dented box.
 NO_DAMAGE_RE = re.compile(
@@ -1151,6 +1152,8 @@ def model_group_for(q, title, text):
     if isinstance(q, dict) and q.get("discovery"):
         identity = discovery_identity(q, title)
         return identity["key"] if identity else "unknown"
+    if isinstance(q, dict) and q.get("group_ignore"):
+        title = re.sub(q["group_ignore"], " ", title or "", flags=re.I)  # "met pro controller" is no PS5 Pro
     group = group_of(q, title)
     if group in ("unknown", "other") and q.get("match_description") and text and text != title:
         group = group_of(q, text)
@@ -4448,6 +4451,12 @@ def run_once(cfg, db, dry=False):
                 metrics["reviewCandidates"] += 1
                 status = "candidate"
                 reason = "ИИ заметил отличие от обычного товара (комплектация или дефект) — цены не сравниваются"
+            # Generations of one name differ by hundreds of euros ("iPad mini"): without it there is nothing to compare.
+            if status in ("strong", "good") and q.get("generation_regex") and not re.search(q["generation_regex"], item.get("text") or item["title"], re.I):
+                metrics["strongDeals" if status == "strong" else "goodDeals"] -= 1
+                metrics["reviewCandidates"] += 1
+                status = "candidate"
+                reason = "Поколение модели не указано — спроси у продавца, цены поколений сильно различаются"
             item = {**item, "new_price": new_anchor}
             # A would-be deal is opened before it is shown: is it still for sale, what does the whole description say,
             # what do others bid, and how long is the seller on Marktplaats.
