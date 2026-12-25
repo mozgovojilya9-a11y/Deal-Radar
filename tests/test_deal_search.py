@@ -63,6 +63,28 @@ class WordingTest(unittest.TestCase):
         for text in ("geen krassen, deuken of barsten", "zonder barst", "kras- en schadevrij", "geen schade", "knoppen werken perfect"):
             self.assertFalse(reject(text), text)
 
+    def test_real_listings_of_25_december(self):
+        reject = lambda title, text="": bot.risks({"title": title, "text": title + " " + text}) is None
+        for title, text in (("Iphone 16 Pro Max 256GB", "Heeft helaas schade, camera's werken niet"),
+                            ("iPhone 12 Pro", "Schade aan zowel het voor- als achterglas. Verder werkt alles"),
+                            ("Iphone 14 pro 512GB", "Streep in scherm en achter kant stuk"), ("Iphone 14", "Er zit een klein scheurtje aan de rand"),
+                            ("Roze iPhone 15 plus icloud !!", "Zo te koop"), ("Dyson V15", "werkt goed, maar hapert af en toe"),
+                            ("Sony FE 70-200mm f/4", "Lens heeft paar kleine krasjes")):
+            self.assertTrue(reject(title, text), title)
+        for title, text in (("iPhone 12", "voor- en achterkant zijn volledig onbeschadigd, onbeschadigde screenprotector"),
+                            ("iPhone 16 Pro", "krasvrij en als nieuw, nieuw scherm"), ("iPhone 15 iCloud vrij", ""),
+                            ("PS5 Slim", "zonder schade of krassen, werkt perfect"), ("LEGO 21333", "doos is licht beschadigd, set compleet"),
+                            ("iPhone 14", "hoesje beschermt tegen beschadigingen"), ("iPhone 13", "niet verantwoordelijk voor schade tijdens verzending"),
+                            ("Sony FE 50mm", "geen krassen of schimmel"), ("iPhone 14", "Het glas is schade en krasvrij, verder schade vrij"),
+                            ("iPhone 15", "Scherm is netjes en vrij van krassen of beschadigingen"),
+                            ("iPhone 15", "zonder zichtbare gebruikssporen of beschadigingen"), ("JBL Flip 6", "2 beschikbaar, 40 per stuk"), ("iPhone 13", "geen barsten, scheuren of strepen")):
+            self.assertFalse(reject(title, text), title + text)
+
+    def test_sealed_far_below_the_shop_price_is_checked(self):
+        item = {"title": "iPhone 17 Pro Max 1TB", "price": 900, "text": "nog volledig verzegeld in de doos", "new_price": 1741}
+        self.assertEqual(bot.assess_authenticity({"key": "iphone-17"}, item, 1220, {})["verdict"], "check")
+        self.assertEqual(bot.assess_authenticity({"key": "iphone-17"}, {**item, "price": 1150}, 1500, {})["verdict"], "ok")
+
     def test_payment_first_is_a_warning(self):
         for text in ("afhalen is mogelijk na vooruitbetaling", "vooraf betalen", "aanbetaling gewenst"):
             self.assertTrue(bot.PREPAY_RE.search(text), text)

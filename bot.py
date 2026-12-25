@@ -33,7 +33,7 @@ SCANNER_DATA_VERSION = "4"
 # Raise when valuation rules change: Good/Strong deals decided under older rules are re-checked at once.
 # 4: authenticity check (possible fakes are held for a manual check).
 # 5: market value from the new price, Marktplaats listings in the same condition and used prices abroad.
-VALUATION_RULES = 6
+VALUATION_RULES = 7
 # Raise when the external price search changes: models it found nothing for are searched again at once.
 # 3: BCC.nl and Google Search (Gemini) for shop prices; used value capped by the new price.
 RESEARCH_RULES = 3
@@ -53,13 +53,29 @@ HARD_BAD = re.compile(
     re.I,
 )
 # "Geen namaak" / "no fake" is a seller's assurance, not an admission: it must not reject the listing.
-_FAULT = r"(?:defect\w*|kapot\w*|gebarsten|barst(?:en|je|jes)?|kras(?:sen|je|jes)?|deuk(?:en|je|jes)?|(?:water|scherm|vocht)?\s?schade|namaak|nep|fake|replica|kopie|imitatie)"
+_FAULT = r"(?:defect\w*|kapot\w*|gebarsten|barst(?:en|je|jes)?|scheur(?:en|tje|tjes)?|beschadig(?:d|de|ing|ingen)|haper(?:t|en|ingen)|strepen|schimmel|fungus|gebruik\w*sporen|kras(?:sen|je|jes)?|deuk(?:en|je|jes)?|(?:water|scherm|vocht)?\s?schade|namaak|nep|fake|replica|kopie|imitatie)"
 # Also lists: "geen krassen, deuken of barsten". "Geen krassen maar wel een barst" keeps the crack.
-NEGATED = re.compile(r"\b(?:geen|zonder|niet|no|not)\s+(?:(?!maar\b|wel\b|alleen\b)[\w'-]+\s+){0,2}" + _FAULT
+NEGATED = re.compile(r"\b(?:geen|zonder|niet|no|not|nergens|vrij\s+van)\s+(?:(?!maar\b|wel\b|alleen\b)[\w'-]+\s+){0,2}" + _FAULT
                      + r"\b(?:\s*(?:,|/|\bof\b|\ben\b|\bnoch\b)\s*(?:(?!maar\b|wel\b)[\w'-]+\s+){0,2}?" + _FAULT + r"\b)*", re.I)
 EXTERNAL_URL_RE = re.compile(r"(?i)(?:https?://|www\.)[^\s<>\"']+")
 BARE_DOMAIN_RE = re.compile(r"(?i)(?<![@\w])\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:nl|com|net|org|eu|de|be|co\.uk|shop|store|io)\b")
 # "Afhalen is mogelijk na vooruitbetaling", "aanbetaling gewenst": money before anyone has seen the item.
+# Damage named in plain words: "camera's werken niet", "streep in scherm", "achterkant stuk", "schade aan het glas".
+DAMAGE_RE = re.compile(
+    r"\b(?:schade|beschadig(?:d|de|ing|ingen))\b|\bwerk(?:t|en)\s+(?:helaas\s+)?niet\b(?!\s+(?:op|met|voor|zonder)\b)|\bscheur(?:en|tje|tjes)?\b"
+    r"|\bhaper(?:t|en|ingen)\b|\b(?:streep|strepen|streepje|lijn|lijnen|vlek|vlekken)\s+(?:in|op|over)\s+(?:het\s+|de\s+)?(?:beeld)?(?:scherm|display|beeld)\b"
+    r"|\b(?:is|zijn|kant|achterkant|achterglas|voorglas|glas|scherm|camera'?s?|accu|lens|knop|poort)\s+(?:helaas\s+)?stuk\b"
+    r"|\bcracked\b|\bbroken\b|\bdamaged\b", re.I)
+# Not damage of the item: transport conditions, protection, a dented box.
+NO_DAMAGE_RE = re.compile(
+    r"\b(?:tegen|bij|eventuele|mogelijke|voor)\s+(?:(?:eventuele|mogelijke|verlies|of|en)\s+)*(?:schade|beschadiging(?:en)?)\b"
+    r"|\bschade(?:\s*(?:en|of|/)\s*kras(?:sen)?)?[\s-]*v(?:rij\w*)?\b"
+    r"|\b(?:schade|beschadiging(?:en)?)\s+(?:tijdens|door)\s+(?:de\s+|het\s+)?(?:verzend\w*|transport|post\w*)"
+    r"|\b(?:doos|doosje|verpakking|hoesje|screenprotector|screen\s?protector)\s+(?:is\s+|heeft\s+)?(?:wel\s+|iets\s+|licht\s+|een\s+beetje\s+|wat\s+)*(?:beschadigd|gescheurd|schade|gebarsten|stuk)\b", re.I)
+LENS_TITLE_RE = re.compile(r"\b(?:lens|objectief|\d{2,3}\s?mm|fe\s+\d)", re.I)
+LENS_SCRATCH_RE = re.compile(r"\bkras(?:sen|je|jes)?\b|\bschimmel\b|\bfungus\b", re.I)
+# "iPhone 15 plus icloud !!": an activation lock hinted at in the title.
+ICLOUD_TITLE_RE = re.compile(r"\bicloud\b(?!\s*-?\s*(?:vrij|free|leeg|uitgelogd|clean|verwijderd|is\s+(?:uit|vrij|leeg)))", re.I)
 PREPAY_RE = re.compile(r"(?<!geen )(?<!zonder )\b(?:vooruit\s?betal\w*|aanbetal\w*)|\bvooraf\s+(?:te\s+|volledig\s+)?betal\w*|\bbetal\w*\s+vooraf\b"
                        r"|\beerst\s+(?:het\s+geld|betal\w*)|\bafhalen\s+(?:alleen\s+)?na\s+betaling\b|\bwestern\s+union\b|\b(?:cadeau|gift)\s?(?:kaart|card)\w*\s+(?:betal|als)", re.I)
 SOFT = [
@@ -2398,9 +2414,14 @@ ALL_PARTS_RE = re.compile(r"\balle\s+(?:\w+\s+)?onderdelen\b", re.I)
 def risks(it):
     if it.get("simlocked"):
         return None  # works with one provider only: a buyer pays far less than for a free phone
-    text = ALL_PARTS_RE.sub(" ", NEGATED.sub(" ", it["text"]))
-    if HARD_BAD.search(text):
+    # NFKC: sellers write "𝐋𝐞𝐭 𝐨𝐩" in mathematical letters.
+    text = NO_DAMAGE_RE.sub(" ", unicodedata.normalize("NFKC", it["text"]))
+    text = ALL_PARTS_RE.sub(" ", NEGATED.sub(" ", text))
+    title = str(it.get("title") or "")
+    if HARD_BAD.search(text) or DAMAGE_RE.search(text) or ICLOUD_TITLE_RE.search(title):
         return None
+    if LENS_TITLE_RE.search(title) and LENS_SCRATCH_RE.search(text):
+        return None  # on a lens a scratch is damage, not wear
     return [label for rx, label in SOFT if rx.search(it["text"])]
 
 
@@ -2729,7 +2750,7 @@ AUTH_SIGNALS = [
      "продавец настойчиво уверяет в подлинности", 10),
 ]
 SEALED_RE = re.compile(r"\b(?:geseald|sealed|ongeopend|nooit\s+geopend|nieuw\s+in\s+(?:doos|verpakking|seal)|in\s+seal"
-                       r"|nog\s+in\s+(?:folie|seal|verpakking))\b", re.I)
+                       r"|nog\s+in\s+(?:folie|seal|verpakking)|verzegeld)\b", re.I)
 
 
 def counterfeit_profile(q, title=""):
@@ -2924,6 +2945,10 @@ def assess_authenticity(q, item, market_value, cfg, seller=None, ai=None, contex
     if level != "low" and ratio is not None and ratio < 0.8 and SEALED_RE.search(text):
         score += 20
         reasons.append("«новый в упаковке», но заметно дешевле рынка")
+    new_price = float(item.get("new_price") or 0)
+    if new_price and price < 0.6 * new_price and SEALED_RE.search(text):
+        score += 40
+        reasons.append(f"«новый в упаковке» за {price / new_price:.0%} цены магазина — так продают мошенники и краденое")
     delivery = str(item.get("delivery") or "").lower()
     if level != "low" and delivery and "ophalen" not in delivery:
         score += 15
@@ -4417,6 +4442,13 @@ def run_once(cfg, db, dry=False):
                 status = "candidate"
                 needs_confirmation = True
                 reason = "Цены только с одной площадки и их мало — нужна вторая площадка, чтобы подтвердить выгоду"
+            # The AI saw another configuration or a defect: whatever the price, it is not a confirmed deal.
+            if status in ("strong", "good") and ai_confident and ai_decision["same_product"] and not ai_decision["comparable"]:
+                metrics["strongDeals" if status == "strong" else "goodDeals"] -= 1
+                metrics["reviewCandidates"] += 1
+                status = "candidate"
+                reason = "ИИ заметил отличие от обычного товара (комплектация или дефект) — цены не сравниваются"
+            item = {**item, "new_price": new_anchor}
             # A would-be deal is opened before it is shown: is it still for sale, what does the whole description say,
             # what do others bid, and how long is the seller on Marktplaats.
             if status in ("strong", "good") and min_seller_days:
