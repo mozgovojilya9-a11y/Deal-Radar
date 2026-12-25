@@ -225,7 +225,8 @@ export default function HomePage() {
         ) : null}
         {!locked && tab === "overview" ? (
           <Dashboard deals={shownDeals} stats={stats} scannedAt={scannedAt} lastLoaded={lastLoaded} saved={saved} onSave={toggleSaved} onOpen={setSelected}
-            onShowAll={(tier) => showCatalog({ tier, dropsOnly: false })} onShowDrops={() => showCatalog({ tier: "all", dropsOnly: true })} />
+            onShowAll={(tier) => showCatalog({ tier, dropsOnly: false, cheapOnly: false })} onShowDrops={() => showCatalog({ tier: "all", dropsOnly: true, cheapOnly: false })}
+            onShowCheap={() => showCatalog({ tier: "all", dropsOnly: false, cheapOnly: true, search: "", category: "" })} />
         ) : null}
         {!locked && tab === "home" ? (
           <CatalogTab deals={shownDeals} counts={counts} scannedAt={scannedAt} lastLoaded={lastLoaded} loading={loading} refreshing={refreshing} error={error}
@@ -238,7 +239,7 @@ export default function HomePage() {
             onPickCategory={(category) => showCatalog({ category })} />
         ) : null}
         {!locked && tab === "analytics" ? <Analytics stats={stats} counts={counts} scannedAt={scannedAt} lastLoaded={lastLoaded} purchases={purchases}
-          onOpen={setSelected} onCategory={(category) => showCatalog({ category, tier: "all", dropsOnly: false, search: "" })} /> : null}
+          onOpen={setSelected} onCategory={(category) => showCatalog({ category, tier: "all", dropsOnly: false, cheapOnly: false, search: "" })} /> : null}
         {!locked && tab === "saved" ? (
           <SavedTab savedIds={saved} onSavedIds={changeSaved} location={settings.location} purchases={purchases} onPurchases={changePurchases}
             newIds={newIds} onSave={toggleSaved} onOpen={setSelected} onBrowse={() => openTab("home")} />

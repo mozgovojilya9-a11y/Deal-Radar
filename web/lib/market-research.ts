@@ -178,6 +178,10 @@ async function fetchPage(url: string, deadline: number): Promise<{ url: string; 
 type MarktplaatsRow = Record<string, unknown>;
 
 /** Marktplaats / 2dehands share the same public search API. */
+const AUCTION_AD = /^\s*(?:veiling|auction)\b|zonder\s+minimum\s*prijs|\bcatawiki\b|\bopbod\b/i;
+/** The search API returns at most 30 listings a page, whatever limit is asked. */
+const CLASSIFIEDS_PAGE = 30;
+
 async function searchClassifieds(
   host: "www.marktplaats.nl" | "www.2dehands.be",
   query: string,
@@ -186,10 +190,10 @@ async function searchClassifieds(
   pages = 1,
 ): Promise<MarktplaatsRow[]> {
   const rows: MarktplaatsRow[] = [];
-  // Page through results (100 per page) until the source runs out, the page limit or the time budget.
+  // Page through results (30 per page) until the source runs out, the page limit or the time budget.
   for (let page = 0; page < Math.max(1, pages); page += 1) {
     if (deadline - Date.now() < 1500) break;
-    const params = new URLSearchParams({ query, limit: "100", offset: String(page * 100), searchInTitleAndDescription: "true", sortBy: "SORT_INDEX", sortOrder: "DECREASING" });
+    const params = new URLSearchParams({ query, limit: String(CLASSIFIEDS_PAGE), offset: String(page * CLASSIFIEDS_PAGE), searchInTitleAndDescription: "true", sortBy: "SORT_INDEX", sortOrder: "DECREASING" });
     if (host === "www.marktplaats.nl" && location?.postcode && location.distanceKm) {
       params.set("postcode", location.postcode.replace(/\s/g, ""));
       params.set("distanceMeters", String(Math.round(location.distanceKm * 1000)));
@@ -206,7 +210,7 @@ async function searchClassifieds(
     const data = await response.json() as { listings?: MarktplaatsRow[]; totalResultCount?: number };
     const batch = Array.isArray(data.listings) ? data.listings : [];
     rows.push(...batch);
-    if (batch.length < 100 || (typeof data.totalResultCount === "number" && rows.length >= data.totalResultCount)) break;
+    if (batch.length < CLASSIFIEDS_PAGE || (typeof data.totalResultCount === "number" && rows.length >= data.totalResultCount)) break;
   }
   return rows;
 }
@@ -273,7 +277,7 @@ export type ResearchOptions = {
   marktplaatsOnly?: boolean;
   /** Scanner only: skip shops that never answer its servers. */
   skipBlockedRetail?: boolean;
-  /** Marktplaats result pages for buyable listings (100 per page). */
+  /** Marktplaats result pages for buyable listings (30 per page). */
   marketplacePages?: number;
   /** Skip the in-memory cache: a fresh valuation was requested. */
   fresh?: boolean;
@@ -612,8 +616,8 @@ export async function researchMarket(title: string, options: ResearchOptions = {
         .then((rows) => {
           for (const row of rows) {
             const offer = classifiedOffer(row, "www.marktplaats.nl");
-            // Only fixed asking prices are comparable; "bieden vanaf" is a lower bound.
-            if (!offer || (offer.priceType && offer.priceType !== "FIXED")) continue;
+            // MIN_BID is an asking price open to offers; auctions and "zie omschrijving" have no price.
+            if (!offer || (offer.priceType && !/^(FIXED|MIN_BID)$/.test(offer.priceType)) || AUCTION_AD.test(offer.title)) continue;
             if (options.maxPrice && offer.price > options.maxPrice * 3) continue;
             // Private sellers' "nieuw" items are still the second-hand market, not retail.
             accept(offer, "used", offer.title + " " + String(row.description || "").slice(0, 160), String(row.description || "").slice(0, 600), marketplaceOffers);
@@ -626,7 +630,7 @@ export async function researchMarket(title: string, options: ResearchOptions = {
       .then((rows) => {
         for (const row of rows.slice(0, 60)) {
           const offer = classifiedOffer(row, "www.2dehands.be");
-          if (!offer || (offer.priceType && offer.priceType !== "FIXED")) continue;
+          if (!offer || (offer.priceType && !/^(FIXED|MIN_BID)$/.test(offer.priceType)) || AUCTION_AD.test(offer.title)) continue;
           accept(offer, "used", offer.title, "", marketplaceOffers);
         }
       })

@@ -116,7 +116,7 @@ function pickSources(research: MarketResearch, context: DealContext) {
     const central = [...offers].sort((a, b) => Math.abs(a.price - median) - Math.abs(b.price - median)).slice(0, limit);
     const chosen = [...(official ? [official] : []), ...cheapest, ...central].filter((offer, index, list) => list.indexOf(offer) === index).slice(0, limit);
     return chosen.sort((a, b) => a.price - b.price).map((offer) => add(offer, segment === "used"
-      ? [offer.itemCondition, offer.city, offer.priceType && offer.priceType !== "FIXED" ? "цена «bieden»" : ""].filter(Boolean).join(" · ")
+      ? [offer.itemCondition, offer.city, offer.priceType && offer.priceType !== "FIXED" ? "торг открыт" : ""].filter(Boolean).join(" · ")
       : offer.official ? "официальный магазин" : offer.method === "text" ? "цена со страницы" : "цена из данных страницы"));
   };
   const newIds = segmentIds("new", 4);
@@ -245,7 +245,6 @@ export function buildReport(context: DealContext, research: MarketResearch, inte
   if (asking && referenceForRisk && asking < referenceForRisk * 0.45) {
     risks.push("Цена в " + Math.round(referenceForRisk / asking * 10) / 10 + " раза ниже рынка — проверь подлинность и не плати заранее");
   }
-  if (context.priceType && context.priceType !== "FIXED") risks.push("Цена «bieden vanaf» — это минимальная ставка, итог может быть выше");
   for (const flag of context.warningFlags.slice(0, 4)) {
     if (/bieden/i.test(flag) && risks.some((risk) => /bieden/i.test(risk))) continue;
     risks.push(flag.charAt(0).toUpperCase() + flag.slice(1));

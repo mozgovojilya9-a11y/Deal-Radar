@@ -7,6 +7,9 @@
   "market_days": 21,
   "max_age_hours": 720,
   "authenticity": {
+    "min_seller_age_days": 90,
+    "pages_per_run": 60,
+    "waiting_pages_per_run": 25,
     "enabled": true,
     "ai_review": true,
     "ai_max_per_run": 6,
@@ -20,7 +23,10 @@
     }
   },
   "search": {
-    "max_requests": 90,
+    "max_requests": 80,
+    "zone_requests": 36,
+    "zone_low": 0.42,
+    "zone_high": 0.82,
     "newest_lookback_hours": 48,
     "max_variants": 3,
     "variant_pages": 1,
@@ -28,6 +34,7 @@
     "variant_cheapest_pages": 0
   },
   "market_blend": {
+    "min_reserved": 4,
     "min_same_condition": 5,
     "min_comparables": 6,
     "agreement_gap": 0.3
@@ -35,6 +42,8 @@
   "queries": [
     {
       "key": "ps5",
+      "zone_base": "playstation 5",
+      "zone_drop": ["disc", "console"],
       "label": "PlayStation 5",
       "query": "playstation 5",
       "include_any": [
@@ -60,7 +69,7 @@
       "exclude_regex": [
         "^(?!.*(\\+|\\bmet\\b|\\binclusief\\b|\\bincl\\b|\\bconsole\\b)).*\\b(controller|dualsense)\\b"
       ],
-      "min_price": 150,
+      "min_price": 130,
       "threshold": 0.2,
       "group_regex": "\\b(?:console|pro|slim|digital|disc|cfi[\\s-]?\\d{4}[a-z]?)\\b",
       "min_profit_eur": 50,
@@ -82,6 +91,8 @@
     },
     {
       "key": "airpods-max",
+      "zone_base": "airpods",
+      "zone_needs_model": true,
       "counterfeit_risk": "high",
       "label": "AirPods Max 2",
       "query": "airpods max",
@@ -109,6 +120,8 @@
     },
     {
       "key": "rayban",
+      "zone_base": "ray-ban meta wayfarer",
+      "zone_drop": ["wayfarer", "gen"],
       "counterfeit_risk": "medium",
       "label": "Ray-Ban Meta Wayfarer Gen 2+",
       "query": "ray-ban meta wayfarer",
@@ -182,7 +195,7 @@
         "sneakers",
         "broek"
       ],
-      "min_price": 40,
+      "min_price": 30,
       "threshold": 0.3,
       "group_regex": "\\bDZ ?\\d{4}\\b",
       "strict_group": true
@@ -216,7 +229,7 @@
         "aftershave",
         "eau de"
       ],
-      "min_price": 50,
+      "min_price": 30,
       "threshold": 0.3,
       "group_regex": "\\bHB ?\\d{6,10}\\b|\\b15\\d{5}\\b",
       "strict_group": true
@@ -248,7 +261,7 @@
         "sneakers",
         "broek"
       ],
-      "min_price": 40,
+      "min_price": 30,
       "threshold": 0.3,
       "group_regex": "\\b17\\d{8}\\b|\\b179\\d{4}\\b",
       "strict_group": true
@@ -268,7 +281,7 @@
         "glas",
         "batterij"
       ],
-      "min_price": 80,
+      "min_price": 60,
       "threshold": 0.3,
       "group_regex": "\\b(PRX|Gentleman|Seastar|Le Locle|Supersport|T-?Race|PRC ?200|PR ?100|Couturier|Everytime|Classic Dream|Heritage|Chrono XL)\\b",
       "strict_group": true
@@ -302,6 +315,8 @@
     },
     {
       "key": "iphone-17",
+      "zone_base": "iphone 17",
+      "battery_costs": [{"below": 80, "cost": 55}, {"below": 85, "cost": 25}],
       "label": "iPhone 17 / Air",
       "query": "iphone 17",
       "search_variants": [
@@ -326,7 +341,7 @@
         "onderdelen",
         "behuizing"
       ],
-      "min_price": 400,
+      "min_price": 350,
       "threshold": 0.25,
       "group_regex": "\\b(pro ?max|pro|air|256 ?gb|512 ?gb|1 ?tb|2 ?tb)\\b",
       "exclude_regex": [
@@ -342,6 +357,8 @@
     },
     {
       "key": "iphone-16",
+      "zone_base": "iphone 16",
+      "battery_costs": [{"below": 80, "cost": 55}, {"below": 85, "cost": 25}],
       "label": "iPhone 16",
       "query": "iphone 16",
       "include_any": [
@@ -359,7 +376,7 @@
         "onderdelen",
         "behuizing"
       ],
-      "min_price": 350,
+      "min_price": 240,
       "threshold": 0.25,
       "group_regex": "\\b(pro ?max|pro|plus|64 ?gb|128 ?gb|256 ?gb|512 ?gb|1 ?tb)\\b",
       "exclude_regex": [
@@ -375,6 +392,8 @@
     },
     {
       "key": "iphone-15",
+      "zone_base": "iphone 15",
+      "battery_costs": [{"below": 80, "cost": 55}, {"below": 85, "cost": 25}],
       "label": "iPhone 15",
       "query": "iphone 15",
       "include_any": [
@@ -392,7 +411,7 @@
         "onderdelen",
         "behuizing"
       ],
-      "min_price": 300,
+      "min_price": 190,
       "threshold": 0.25,
       "group_regex": "\\b(pro ?max|pro|plus|64 ?gb|128 ?gb|256 ?gb|512 ?gb|1 ?tb)\\b",
       "exclude_regex": [
@@ -406,6 +425,8 @@
     },
     {
       "key": "iphone-14",
+      "zone_base": "iphone 14",
+      "battery_costs": [{"below": 80, "cost": 55}, {"below": 85, "cost": 25}],
       "label": "iPhone 14",
       "query": "iphone 14",
       "include_any": [
@@ -423,7 +444,7 @@
         "onderdelen",
         "behuizing"
       ],
-      "min_price": 250,
+      "min_price": 140,
       "threshold": 0.25,
       "group_regex": "\\b(pro ?max|pro|plus|64 ?gb|128 ?gb|256 ?gb|512 ?gb|1 ?tb)\\b",
       "exclude_regex": [
@@ -437,6 +458,8 @@
     },
     {
       "key": "iphone-13",
+      "zone_base": "iphone 13",
+      "battery_costs": [{"below": 80, "cost": 55}, {"below": 85, "cost": 25}],
       "label": "iPhone 13",
       "query": "iphone 13",
       "include_any": [
@@ -454,7 +477,7 @@
         "onderdelen",
         "behuizing"
       ],
-      "min_price": 200,
+      "min_price": 110,
       "threshold": 0.25,
       "group_regex": "\\b(pro ?max|pro ?max|pro|mini|64 ?gb|128 ?gb|256 ?gb|512 ?gb|1 ?tb)\\b",
       "exclude_regex": [
@@ -468,6 +491,8 @@
     },
     {
       "key": "iphone-12",
+      "zone_base": "iphone 12",
+      "battery_costs": [{"below": 80, "cost": 55}, {"below": 85, "cost": 25}],
       "label": "iPhone 12",
       "query": "iphone 12",
       "include_any": [
@@ -485,7 +510,7 @@
         "onderdelen",
         "behuizing"
       ],
-      "min_price": 150,
+      "min_price": 70,
       "threshold": 0.25,
       "group_regex": "\\b(pro ?max|pro|mini|64 ?gb|128 ?gb|256 ?gb)\\b",
       "exclude_regex": [
@@ -497,7 +522,7 @@
       "group_type": "model_required",
       "strict_group": true
     },
-    {"key": "drones", "label": "Дроны DJI", "query": "dji drone", "include_any": ["dji"], "exclude": ["propeller", "propellers", "propeller guard", "accu", "battery", "batterij", "charger", "lader", "kabel", "case", "hoesje", "tas", "bag", "gimbal", "onderdelen", "onderdeel", "defect", "kapot", "reparatie", "sticker"], "group_type": "model_required", "group_regex": "\\b(?:mini\\s*4k|mini\\s*[2345](?:\\s*pro)?|flip|mavic\\s*(?:2|3|4)(?:\\s*(?:pro|max|classic))?|air\\s*[23](?:\\s*s)?|avata\\s*[12]|neo|fpv)\\b", "strict_group": true, "min_price": 100, "threshold": 0.28, "good_threshold": 0.19, "min_profit_eur": 90, "min_roi": 0.25, "ai_discovery": true, "ai_review_max_per_query": 6, "search_variants": ["dji drone", "dji mini", "dji mavic", "dji air 3", "dji avata"], "variant_pages": 1, "require_regex": "(?=.*\\bdji\\b)(?=.*\\b(?:mini\\s*4k|mini\\s*[2345](?:\\s*pro)?|flip|mavic\\s*(?:2|3|4)(?:\\s*(?:pro|max|classic))?|air\\s*[23](?:\\s*s)?|avata\\s*[12]|neo|fpv)\\b)"},
+    {"key": "drones", "zone_base": "dji", "zone_needs_model": true, "label": "Дроны DJI", "query": "dji drone", "include_any": ["dji"], "exclude": ["propeller", "propellers", "propeller guard", "accu", "battery", "batterij", "charger", "lader", "kabel", "case", "hoesje", "tas", "bag", "gimbal", "onderdelen", "onderdeel", "defect", "kapot", "reparatie", "sticker"], "group_type": "model_required", "group_regex": "\\b(?:mini\\s*4k|mini\\s*[2345](?:\\s*pro)?|flip|mavic\\s*(?:2|3|4)(?:\\s*(?:pro|max|classic))?|air\\s*[23](?:\\s*s)?|avata\\s*[12]|neo|fpv)\\b", "strict_group": true, "min_price": 70, "threshold": 0.28, "good_threshold": 0.19, "min_profit_eur": 90, "min_roi": 0.25, "ai_discovery": true, "ai_review_max_per_query": 6, "search_variants": ["dji drone", "dji mini", "dji mavic", "dji air 3", "dji avata"], "variant_pages": 1, "require_regex": "(?=.*\\bdji\\b)(?=.*\\b(?:mini\\s*4k|mini\\s*[2345](?:\\s*pro)?|flip|mavic\\s*(?:2|3|4)(?:\\s*(?:pro|max|classic))?|air\\s*[23](?:\\s*s)?|avata\\s*[12]|neo|fpv)\\b)"},
     {
       "key": "bag-michael-kors",
       "counterfeit_risk": "medium",
@@ -566,6 +591,8 @@
     },
     {
       "key": "microphone-dji",
+      "zone_base": "dji",
+      "zone_needs_model": true,
       "label": "Микрофоны DJI",
       "query": "dji mic",
       "include_any": [
@@ -589,13 +616,15 @@
       "group_type": "model_required",
       "group_regex": "\\b(?:mic\\s*2|mic\\s*mini|mic)\\b",
       "strict_group": true,
-      "min_price": 35,
+      "min_price": 30,
       "threshold": 0.28,
       "good_threshold": 0.19,
       "min_profit_eur": 35
     },
     {
       "key": "headphones-sony",
+      "zone_base": "sony",
+      "zone_needs_model": true,
       "counterfeit_risk": "medium",
       "label": "Наушники Sony",
       "query": "sony koptelefoon",
@@ -622,13 +651,15 @@
       "group_type": "model_required",
       "group_regex": "\\b(?:wh-?1000xm[456]|wh-?xb910n|ult\\s*wear|wh-?ch720n|wf-?1000xm[45])\\b",
       "strict_group": true,
-      "min_price": 35,
+      "min_price": 25,
       "threshold": 0.27,
       "good_threshold": 0.18,
       "min_profit_eur": 35
     },
     {
       "key": "camera-sony",
+      "zone_base": "sony",
+      "zone_needs_model": true,
       "label": "Камеры Sony Alpha",
       "query": "sony systeemcamera",
       "include_any": [
@@ -674,6 +705,8 @@
     },
     {
       "key": "camera-canon",
+      "zone_base": "canon",
+      "zone_needs_model": true,
       "label": "Камеры Canon EOS",
       "query": "canon eos systeemcamera",
       "include_any": [
@@ -718,6 +751,8 @@
     },
     {
       "key": "action-camera-gopro",
+      "zone_base": "gopro",
+      "zone_needs_model": true,
       "label": "Экшн-камеры GoPro",
       "query": "gopro hero camera",
       "include_any": [
@@ -753,7 +788,7 @@
       "group_type": "model_required",
       "group_regex": "\\b(?:hero\\s*(?:11|12|13|14)|max\\s*2)\\b",
       "strict_group": true,
-      "min_price": 70,
+      "min_price": 40,
       "threshold": 0.28,
       "good_threshold": 0.19,
       "min_profit_eur": 45,
@@ -762,6 +797,8 @@
     },
     {
       "key": "galaxy-s",
+      "zone_base": "samsung galaxy",
+      "zone_needs_model": true,
       "label": "Samsung Galaxy S",
       "query": "samsung galaxy s25",
       "search_variants": [
@@ -803,7 +840,7 @@
       "group_regex": "\\b(?:s\\s?2[3-6](?:\\s*(?:ultra|plus|\\+|fe|edge))?|128\\s?gb|256\\s?gb|512\\s?gb|1\\s?tb)\\b",
       "group_type": "model_required",
       "strict_group": true,
-      "min_price": 150,
+      "min_price": 100,
       "threshold": 0.25,
       "good_threshold": 0.17,
       "min_profit_eur": 50,
@@ -811,7 +848,7 @@
       "search_price_sorted": true
     },
     {
-      "key": "macbook", "memory_from_description": true,
+      "key": "macbook", "zone_base": "macbook", "memory_from_description": true,
       "label": "MacBook Air / Pro",
       "query": "macbook",
       "search_variants": [
@@ -858,17 +895,18 @@
       "group_regex": "\\b(?:air|pro|m[1-5](?:\\s*(?:pro|max))?|13|14|15|16|8\\s?gb|16\\s?gb|18\\s?gb|24\\s?gb|256\\s?gb|512\\s?gb|1\\s?tb)\\b",
       "group_type": "model_required",
       "strict_group": true,
-      "min_price": 300,
+      "min_price": 150,
       "threshold": 0.25,
       "good_threshold": 0.17,
       "min_profit_eur": 80,
       "min_roi": 0.2,
       "search_price_sorted": true
     },
-    {"key": "ssd-samsung", "label": "SSD Samsung T7–T9", "query": "samsung t7 ssd", "search_variants": ["samsung t7 ssd", "samsung t7 shield", "samsung t9 ssd", "samsung portable ssd t7", "samsung portable ssd t9"], "variant_pages": 1, "include_any": ["t7", "t8", "t9"], "require_regex": "(?=.*\\b(?:samsung|ssd)\\b)(?=.*\\bt[789]\\b)(?=.*\\b(?:\\d{3,4}\\s?gb|[1-8]\\s?tb)\\b)", "exclude": ["microsd", "microsdxc", "sdxc", "hoesje", "case", "cover", "sleeve", "kabel", "houder", "behuizing", "defect", "kapot", "onderdelen", "onderdeel", "reparatie", "lege doos"], "group_regex": "\\b(?:t[789]|shield|touch|250\\s?gb|500\\s?gb|1000\\s?gb|2000\\s?gb|4000\\s?gb|1\\s?tb|2\\s?tb|4\\s?tb)\\b", "group_type": "model_required", "strict_group": true, "min_price": 30, "threshold": 0.25, "good_threshold": 0.17, "min_profit_eur": 25, "min_roi": 0.2, "search_price_sorted": true},
-    {"key": "ssd-sandisk", "label": "SSD SanDisk Extreme", "query": "sandisk extreme portable ssd", "search_variants": ["sandisk extreme portable ssd", "sandisk extreme pro ssd", "sandisk extreme ssd 1tb", "sandisk extreme ssd 2tb"], "variant_pages": 1, "include_any": ["sandisk"], "require_regex": "(?=.*\\bsandisk\\b)(?=.*\\bextreme\\b)(?=.*\\b(?:ssd|portable)\\b)(?=.*\\b(?:\\d{3,4}\\s?gb|[1-8]\\s?tb)\\b)", "exclude": ["hoesje", "case", "cover", "sleeve", "kabel", "houder", "behuizing", "defect", "kapot", "onderdelen", "onderdeel", "reparatie", "lege doos", "stick", "usb-stick", "microsd", "micro sd", "sd kaart", "sd-kaart", "geheugenkaart", "cruzer"], "group_regex": "\\b(?:extreme\\s*pro|extreme|e30|e61|e81|250\\s?gb|500\\s?gb|1000\\s?gb|2000\\s?gb|4000\\s?gb|1\\s?tb|2\\s?tb|4\\s?tb)\\b", "group_type": "model_required", "strict_group": true, "min_price": 30, "threshold": 0.25, "good_threshold": 0.17, "min_profit_eur": 25, "min_roi": 0.2, "search_price_sorted": true},
+    {"key": "ssd-samsung", "zone_base": "samsung ssd", "zone_drop": ["touch"], "zone_needs_model": true, "label": "SSD Samsung T7–T9", "query": "samsung t7 ssd", "search_variants": ["samsung t7 ssd", "samsung t7 shield", "samsung t9 ssd", "samsung portable ssd t7", "samsung portable ssd t9"], "variant_pages": 1, "include_any": ["t7", "t8", "t9"], "require_regex": "(?=.*\\b(?:samsung|ssd)\\b)(?=.*\\bt[789]\\b)(?=.*\\b(?:\\d{3,4}\\s?gb|[1-8]\\s?tb)\\b)", "exclude": ["microsd", "microsdxc", "sdxc", "hoesje", "case", "cover", "sleeve", "kabel", "houder", "behuizing", "defect", "kapot", "onderdelen", "onderdeel", "reparatie", "lege doos"], "group_regex": "\\b(?:t[789]|shield|touch|250\\s?gb|500\\s?gb|1000\\s?gb|2000\\s?gb|4000\\s?gb|1\\s?tb|2\\s?tb|4\\s?tb)\\b", "group_type": "model_required", "strict_group": true, "min_price": 25, "threshold": 0.25, "good_threshold": 0.17, "min_profit_eur": 25, "min_roi": 0.2, "search_price_sorted": true},
+    {"key": "ssd-sandisk", "zone_base": "sandisk ssd", "zone_needs_model": true, "label": "SSD SanDisk Extreme", "query": "sandisk extreme portable ssd", "search_variants": ["sandisk extreme portable ssd", "sandisk extreme pro ssd", "sandisk extreme ssd 1tb", "sandisk extreme ssd 2tb"], "variant_pages": 1, "include_any": ["sandisk"], "require_regex": "(?=.*\\bsandisk\\b)(?=.*\\bextreme\\b)(?=.*\\b(?:ssd|portable)\\b)(?=.*\\b(?:\\d{3,4}\\s?gb|[1-8]\\s?tb)\\b)", "exclude": ["hoesje", "case", "cover", "sleeve", "kabel", "houder", "behuizing", "defect", "kapot", "onderdelen", "onderdeel", "reparatie", "lege doos", "stick", "usb-stick", "microsd", "micro sd", "sd kaart", "sd-kaart", "geheugenkaart", "cruzer"], "group_regex": "\\b(?:extreme\\s*pro|extreme|e30|e61|e81|250\\s?gb|500\\s?gb|1000\\s?gb|2000\\s?gb|4000\\s?gb|1\\s?tb|2\\s?tb|4\\s?tb)\\b", "group_type": "model_required", "strict_group": true, "min_price": 25, "threshold": 0.25, "good_threshold": 0.17, "min_profit_eur": 25, "min_roi": 0.2, "search_price_sorted": true},
     {
       "key": "ipad",
+      "zone_base": "ipad",
       "label": "iPad",
       "query": "ipad",
       "search_variants": [
@@ -911,15 +949,16 @@
       "group_regex": "\\b(?:pro|air|mini|m[1-5]|1[01]\\.?\\d?|12\\.9|13|(?:\\d{1,2})e\\s*generatie|gen\\s*\\d{1,2}|wifi|cellular|5g|64\\s?gb|128\\s?gb|256\\s?gb|512\\s?gb|1\\s?tb)\\b",
       "group_type": "model_required",
       "strict_group": true,
-      "min_price": 120,
+      "min_price": 60,
       "threshold": 0.25,
       "good_threshold": 0.17,
       "min_profit_eur": 45,
       "min_roi": 0.22
     },
-    {"key": "switch", "label": "Nintendo Switch 2", "query": "nintendo switch 2", "search_variants": ["nintendo switch 2", "switch 2 console"], "variant_pages": 1, "include_any": ["switch"], "exclude": ["hoesje", "case", "cover", "screenprotector", "beschermglas", "lader", "oplader", "kabel", "onderdelen", "onderdeel", "defect", "kapot", "reparatie", "doos alleen", "lege doos", "joycon", "joy-con", "controller", "pro controller", "game", "games", "spel", "spellen", "dock alleen", "grip"], "require_regex": "\\bswitch\\s*2\\b", "group_regex": "\\bswitch\\s*2\\b", "group_type": "model_required", "strict_group": true, "min_price": 120, "threshold": 0.24, "good_threshold": 0.16, "min_profit_eur": 45, "min_roi": 0.22, "search_price_sorted": true},
+    {"key": "switch", "zone_base": "nintendo", "zone_needs_model": true, "label": "Nintendo Switch 2", "query": "nintendo switch 2", "search_variants": ["nintendo switch 2", "switch 2 console"], "variant_pages": 1, "include_any": ["switch"], "exclude": ["hoesje", "case", "cover", "screenprotector", "beschermglas", "lader", "oplader", "kabel", "onderdelen", "onderdeel", "defect", "kapot", "reparatie", "doos alleen", "lege doos", "joycon", "joy-con", "controller", "pro controller", "game", "games", "spel", "spellen", "dock alleen", "grip"], "require_regex": "\\bswitch\\s*2\\b", "group_regex": "\\bswitch\\s*2\\b", "group_type": "model_required", "strict_group": true, "min_price": 120, "threshold": 0.24, "good_threshold": 0.16, "min_profit_eur": 45, "min_roi": 0.22, "search_price_sorted": true},
     {
       "key": "steam-deck",
+      "zone_base": "steam deck",
       "label": "Steam Deck",
       "query": "steam deck",
       "search_variants": [
@@ -954,7 +993,7 @@
       "group_regex": "\\b(?:oled|lcd|64\\s?gb|256\\s?gb|512\\s?gb|1\\s?tb)\\b",
       "group_type": "model_required",
       "strict_group": true,
-      "min_price": 180,
+      "min_price": 150,
       "threshold": 0.24,
       "good_threshold": 0.16,
       "min_profit_eur": 50,
@@ -962,6 +1001,9 @@
     },
     {
       "key": "apple-watch",
+      "zone_base": "apple watch",
+      "zone_drop": ["lte"],
+      "zone_needs_model": true,
       "counterfeit_risk": "high",
       "label": "Apple Watch",
       "query": "apple watch",
@@ -1001,7 +1043,7 @@
       "group_regex": "\\b(?:series\\s*(?:[4-9]|1[01])|ultra(?:\\s*[23])?|se|4[0-9]\\s?mm|gps|cellular|lte)\\b",
       "group_type": "model_required",
       "strict_group": true,
-      "min_price": 80,
+      "min_price": 45,
       "threshold": 0.25,
       "good_threshold": 0.17,
       "min_profit_eur": 40,
@@ -1009,6 +1051,10 @@
     },
     {
       "key": "lens-sony-fe",
+      "zone_base": "sony",
+      "zone_drop": ["gm", "ii"],
+      "zone_needs_model": true,
+      "zone_keep_mm": true,
       "label": "Объективы Sony FE",
       "query": "sony fe lens",
       "search_variants": [
@@ -1041,7 +1087,7 @@
       "group_regex": "\\b(?:\\d{2,3}-\\d{2,3}\\s?mm|\\d{2,3}\\s?mm|f\\/?\\s?\\d(?:[.,]\\d)?|gm\\s*ii|gm2|gm|g\\s*master|ii)\\b",
       "group_type": "model_required",
       "strict_group": true,
-      "min_price": 120,
+      "min_price": 70,
       "threshold": 0.25,
       "good_threshold": 0.17,
       "min_profit_eur": 60,
@@ -1049,6 +1095,9 @@
     },
     {
       "key": "dyson",
+      "zone_base": "dyson",
+      "zone_drop": ["absolute", "detect", "complete", "origin", "outsize"],
+      "zone_needs_model": true,
       "counterfeit_risk": "high",
       "label": "Dyson",
       "query": "dyson",
@@ -1090,13 +1139,19 @@
       "min_profit_eur": 50,
       "min_roi": 0.22
     },
-    {"key": "speaker-jbl", "counterfeit_risk": "medium", "label": "Колонки JBL", "min_deal_profit": 25, "query": "jbl speaker", "search_variants": ["jbl speaker", "jbl charge", "jbl flip", "jbl xtreme", "jbl boombox", "jbl partybox"], "variant_pages": 1, "include_any": ["jbl"], "require_regex": "(?=.*\\bjbl\\b)(?=.*\\b(?:charge\\s*[3-6]|flip\\s*[4-7]|xtreme\\s*[2-4]|boombox\\s*[1-4]|partybox\\s*(?:\\d{2,4}|on[- ]the[- ]go|stage\\s*\\d+|encore(?:\\s*essential)?)|go\\s*[34]|clip\\s*[4-5]|pulse\\s*[4-6])\\b)", "exclude": ["hoes", "hoesje", "case", "cover", "tas", "draagtas", "beschermhoes", "kabel", "oplader", "lader", "adapter", "standaard", "houder", "onderdelen", "onderdeel", "defect", "kapot", "reparatie", "accu", "batterij", "koptelefoon", "headphones", "oordopjes", "earbuds"], "group_regex": "\\b(?:charge\\s*[3-6]|flip\\s*[4-7]|xtreme\\s*[2-4]|boombox\\s*[1-4]|partybox\\s*(?:\\d{2,4}|on[- ]the[- ]go|stage\\s*\\d+|encore(?:\\s*essential)?)|go\\s*[34]|clip\\s*[4-5]|pulse\\s*[4-6])\\b", "group_type": "model_required", "strict_group": true, "min_price": 40, "threshold": 0.25, "good_threshold": 0.17, "min_profit_eur": 25, "min_roi": 0.2, "search_price_sorted": true},
-    {"key": "vr-meta-quest", "label": "Meta Quest 3 / 3S", "query": "meta quest 3", "search_variants": ["meta quest 3s", "meta quest 3 512gb", "oculus quest 3"], "variant_pages": 1, "include_any": ["quest 3", "quest3"], "exclude": ["onderdelen", "onderdeel", "defect", "kapot", "reparatie", "doos alleen", "lege doos", "alleen doos", "gezocht", "gevraagd", "inkoop"], "exclude_regex": ["^\\W*(?:nieuw[e]?\\s+|originele?\\s+)?(?:hoes(?:je)?|case|koffer|(?:draag)?tas|etui|strap|band(?:je)?|armband|horlogeband|elite\\s+strap|head\\s*strap|facial\\s+interface|gezichtsinterface|lens(?:beschermer|zen)?|screen\\s*protector|screenprotector|beschermglas|beschermhoes|oplader|lader|laadstation|laadkabel|oplaadkabel|kabel|link\\s+kabel|controller|controllers|touch\\s+controller|accu|batterij|battery|powerbank|standaard|houder|statief|tripod|mount|filter(?:s|set)?|nd\\s*filters?|grip|adapter|siliconen)\\b", "\\b(?:voor|for|geschikt\\s+voor|compatible\\s+(?:met|with)|passend\\s+op)\\s+(?:de\\s+|het\\s+|een\\s+)?(?:dji\\s+|meta\\s+|oculus\\s+)?(?:quest|vr\\s*bril)\\b"], "require_regex": "\\bquest\\s*3s?\\b", "group_regex": "\\b(?:quest\\s*3s|quest\\s*3|128\\s?gb|256\\s?gb|512\\s?gb)\\b", "group_type": "model_required", "strict_group": true, "min_price": 120, "threshold": 0.24, "good_threshold": 0.16, "min_profit_eur": 40, "min_roi": 0.22},
-    {"key": "camera-dji-osmo", "label": "DJI Osmo Pocket / Action", "query": "dji osmo", "search_variants": ["dji osmo pocket 3", "osmo pocket 3", "dji osmo action 5 pro", "dji osmo action 4", "dji osmo 360"], "variant_pages": 1, "include_any": ["osmo"], "exclude": ["onderdelen", "onderdeel", "defect", "kapot", "reparatie", "doos alleen", "lege doos", "alleen doos", "gezocht", "gevraagd", "inkoop", "osmo mobile"], "exclude_regex": ["^\\W*(?:nieuw[e]?\\s+|originele?\\s+)?(?:hoes(?:je)?|case|koffer|(?:draag)?tas|etui|strap|band(?:je)?|armband|horlogeband|elite\\s+strap|head\\s*strap|facial\\s+interface|gezichtsinterface|lens(?:beschermer|zen)?|screen\\s*protector|screenprotector|beschermglas|beschermhoes|oplader|lader|laadstation|laadkabel|oplaadkabel|kabel|link\\s+kabel|controller|controllers|touch\\s+controller|accu|batterij|battery|powerbank|standaard|houder|statief|tripod|mount|filter(?:s|set)?|nd\\s*filters?|grip|adapter|siliconen)\\b", "\\b(?:voor|for|geschikt\\s+voor|compatible\\s+(?:met|with)|passend\\s+op)\\s+(?:de\\s+|het\\s+|een\\s+)?(?:dji\\s+|meta\\s+|oculus\\s+)?(?:osmo|pocket\\s*3|action\\s*[3-6])\\b"], "require_regex": "\\bosmo\\s*(?:pocket\\s*[2-4]|action\\s*[3-6](?:\\s*pro)?|360)\\b", "group_regex": "\\b(?:pocket\\s*[2-4]|action\\s*5\\s*pro|action\\s*[3-6]|osmo\\s*360|creator\\s*combo|adventure\\s*combo)\\b", "group_type": "model_required", "strict_group": true, "min_price": 100, "threshold": 0.25, "good_threshold": 0.17, "min_profit_eur": 40, "min_roi": 0.22},
-    {"key": "watch-garmin", "label": "Часы Garmin", "query": "garmin horloge", "search_variants": ["garmin fenix 8", "garmin fenix 7", "garmin forerunner 965", "garmin forerunner 265", "garmin epix pro", "garmin venu 3", "garmin instinct 3"], "variant_pages": 1, "include_any": ["garmin"], "exclude": ["onderdelen", "onderdeel", "defect", "kapot", "reparatie", "doos alleen", "lege doos", "alleen doos", "gezocht", "gevraagd", "inkoop", "fietscomputer", "edge", "navigatie", "nuvi", "dashcam", "varia", "borstband", "hartslagband", "inreach", "etrex", "zumo", "golf rangefinder"], "exclude_regex": ["^\\W*(?:nieuw[e]?\\s+|originele?\\s+)?(?:hoes(?:je)?|case|koffer|(?:draag)?tas|etui|strap|band(?:je)?|armband|horlogeband|elite\\s+strap|head\\s*strap|facial\\s+interface|gezichtsinterface|lens(?:beschermer|zen)?|screen\\s*protector|screenprotector|beschermglas|beschermhoes|oplader|lader|laadstation|laadkabel|oplaadkabel|kabel|link\\s+kabel|controller|controllers|touch\\s+controller|accu|batterij|battery|powerbank|standaard|houder|statief|tripod|mount|filter(?:s|set)?|nd\\s*filters?|grip|adapter|siliconen)\\b", "\\b(?:voor|for|geschikt\\s+voor|compatible\\s+(?:met|with)|passend\\s+op)\\s+(?:de\\s+|het\\s+|een\\s+)?(?:dji\\s+|meta\\s+|oculus\\s+)?(?:garmin|fenix|forerunner|epix|venu|instinct)\\b"], "require_regex": "\\b(?:f[eē]n+ix\\s*[5-8]|forerunner\\s*\\d{2,3}|epix|venu|instinct|enduro|v[ií]voactive\\s*[4-6]|quatix|tactix)\\b", "group_regex": "\\b(?:f[eē]n+ix\\s*[5-8](?:\\s*pro|\\s*plus|x)?|forerunner\\s*\\d{2,3}|epix(?:\\s*pro)?|venu\\s*(?:[2-4]s?|x1|sq\\s*2?)|instinct\\s*[23]?|enduro\\s*[23]?|v[ií]voactive\\s*[4-6]|quatix\\s*\\d|tactix\\s*\\d|4[0-9]\\s?mm|5[01]\\s?mm|solar|amoled|sapphire)\\b", "group_type": "model_required", "strict_group": true, "min_price": 60, "threshold": 0.25, "good_threshold": 0.17, "min_profit_eur": 40, "min_roi": 0.22}
+    {"key": "speaker-jbl", "zone_base": "jbl", "zone_needs_model": true, "counterfeit_risk": "medium", "label": "Колонки JBL", "min_deal_profit": 25, "query": "jbl speaker", "search_variants": ["jbl speaker", "jbl charge", "jbl flip", "jbl xtreme", "jbl boombox", "jbl partybox"], "variant_pages": 1, "include_any": ["jbl"], "require_regex": "(?=.*\\bjbl\\b)(?=.*\\b(?:charge\\s*[3-6]|flip\\s*[4-7]|xtreme\\s*[2-4]|boombox\\s*[1-4]|partybox\\s*(?:\\d{2,4}|on[- ]the[- ]go|stage\\s*\\d+|encore(?:\\s*essential)?)|go\\s*[34]|clip\\s*[4-5]|pulse\\s*[4-6])\\b)", "exclude": ["hoes", "hoesje", "case", "cover", "tas", "draagtas", "beschermhoes", "kabel", "oplader", "lader", "adapter", "standaard", "houder", "onderdelen", "onderdeel", "defect", "kapot", "reparatie", "accu", "batterij", "koptelefoon", "headphones", "oordopjes", "earbuds"], "group_regex": "\\b(?:charge\\s*[3-6]|flip\\s*[4-7]|xtreme\\s*[2-4]|boombox\\s*[1-4]|partybox\\s*(?:\\d{2,4}|on[- ]the[- ]go|stage\\s*\\d+|encore(?:\\s*essential)?)|go\\s*[34]|clip\\s*[4-5]|pulse\\s*[4-6])\\b", "group_type": "model_required", "strict_group": true, "min_price": 20, "threshold": 0.25, "good_threshold": 0.17, "min_profit_eur": 25, "min_roi": 0.2, "search_price_sorted": true},
+    {"key": "vr-meta-quest", "zone_base": "meta", "zone_needs_model": true, "label": "Meta Quest 3 / 3S", "query": "meta quest 3", "search_variants": ["meta quest 3s", "meta quest 3 512gb", "oculus quest 3"], "variant_pages": 1, "include_any": ["quest 3", "quest3"], "exclude": ["onderdelen", "onderdeel", "defect", "kapot", "reparatie", "doos alleen", "lege doos", "alleen doos", "gezocht", "gevraagd", "inkoop"], "exclude_regex": ["^\\W*(?:nieuw[e]?\\s+|originele?\\s+)?(?:hoes(?:je)?|case|koffer|(?:draag)?tas|etui|strap|band(?:je)?|armband|horlogeband|elite\\s+strap|head\\s*strap|facial\\s+interface|gezichtsinterface|lens(?:beschermer|zen)?|screen\\s*protector|screenprotector|beschermglas|beschermhoes|oplader|lader|laadstation|laadkabel|oplaadkabel|kabel|link\\s+kabel|controller|controllers|touch\\s+controller|accu|batterij|battery|powerbank|standaard|houder|statief|tripod|mount|filter(?:s|set)?|nd\\s*filters?|grip|adapter|siliconen)\\b", "\\b(?:voor|for|geschikt\\s+voor|compatible\\s+(?:met|with)|passend\\s+op)\\s+(?:de\\s+|het\\s+|een\\s+)?(?:dji\\s+|meta\\s+|oculus\\s+)?(?:quest|vr\\s*bril)\\b"], "require_regex": "\\bquest\\s*3s?\\b", "group_regex": "\\b(?:quest\\s*3s|quest\\s*3|128\\s?gb|256\\s?gb|512\\s?gb)\\b", "group_type": "model_required", "strict_group": true, "min_price": 90, "threshold": 0.24, "good_threshold": 0.16, "min_profit_eur": 40, "min_roi": 0.22},
+    {"key": "camera-dji-osmo", "zone_base": "dji osmo", "zone_drop": ["creatorcombo", "adventurecombo"], "zone_needs_model": true, "label": "DJI Osmo Pocket / Action", "query": "dji osmo", "search_variants": ["dji osmo pocket 3", "osmo pocket 3", "dji osmo action 5 pro", "dji osmo action 4", "dji osmo 360"], "variant_pages": 1, "include_any": ["osmo"], "exclude": ["onderdelen", "onderdeel", "defect", "kapot", "reparatie", "doos alleen", "lege doos", "alleen doos", "gezocht", "gevraagd", "inkoop", "osmo mobile"], "exclude_regex": ["^\\W*(?:nieuw[e]?\\s+|originele?\\s+)?(?:hoes(?:je)?|case|koffer|(?:draag)?tas|etui|strap|band(?:je)?|armband|horlogeband|elite\\s+strap|head\\s*strap|facial\\s+interface|gezichtsinterface|lens(?:beschermer|zen)?|screen\\s*protector|screenprotector|beschermglas|beschermhoes|oplader|lader|laadstation|laadkabel|oplaadkabel|kabel|link\\s+kabel|controller|controllers|touch\\s+controller|accu|batterij|battery|powerbank|standaard|houder|statief|tripod|mount|filter(?:s|set)?|nd\\s*filters?|grip|adapter|siliconen)\\b", "\\b(?:voor|for|geschikt\\s+voor|compatible\\s+(?:met|with)|passend\\s+op)\\s+(?:de\\s+|het\\s+|een\\s+)?(?:dji\\s+|meta\\s+|oculus\\s+)?(?:osmo|pocket\\s*3|action\\s*[3-6])\\b"], "require_regex": "\\bosmo\\s*(?:pocket\\s*[2-4]|action\\s*[3-6](?:\\s*pro)?|360)\\b", "group_regex": "\\b(?:pocket\\s*[2-4]|action\\s*5\\s*pro|action\\s*[3-6]|osmo\\s*360|creator\\s*combo|adventure\\s*combo)\\b", "group_type": "model_required", "strict_group": true, "min_price": 60, "threshold": 0.25, "good_threshold": 0.17, "min_profit_eur": 40, "min_roi": 0.22},
+    {"key": "watch-garmin", "zone_base": "garmin", "zone_drop": ["amoled", "sapphire", "solar"], "zone_needs_model": true, "label": "Часы Garmin", "query": "garmin horloge", "search_variants": ["garmin fenix 8", "garmin fenix 7", "garmin forerunner 965", "garmin forerunner 265", "garmin epix pro", "garmin venu 3", "garmin instinct 3"], "variant_pages": 1, "include_any": ["garmin"], "exclude": ["onderdelen", "onderdeel", "defect", "kapot", "reparatie", "doos alleen", "lege doos", "alleen doos", "gezocht", "gevraagd", "inkoop", "fietscomputer", "edge", "navigatie", "nuvi", "dashcam", "varia", "borstband", "hartslagband", "inreach", "etrex", "zumo", "golf rangefinder"], "exclude_regex": ["^\\W*(?:nieuw[e]?\\s+|originele?\\s+)?(?:hoes(?:je)?|case|koffer|(?:draag)?tas|etui|strap|band(?:je)?|armband|horlogeband|elite\\s+strap|head\\s*strap|facial\\s+interface|gezichtsinterface|lens(?:beschermer|zen)?|screen\\s*protector|screenprotector|beschermglas|beschermhoes|oplader|lader|laadstation|laadkabel|oplaadkabel|kabel|link\\s+kabel|controller|controllers|touch\\s+controller|accu|batterij|battery|powerbank|standaard|houder|statief|tripod|mount|filter(?:s|set)?|nd\\s*filters?|grip|adapter|siliconen)\\b", "\\b(?:voor|for|geschikt\\s+voor|compatible\\s+(?:met|with)|passend\\s+op)\\s+(?:de\\s+|het\\s+|een\\s+)?(?:dji\\s+|meta\\s+|oculus\\s+)?(?:garmin|fenix|forerunner|epix|venu|instinct)\\b"], "require_regex": "\\b(?:f[eē]n+ix\\s*[5-8]|forerunner\\s*\\d{2,3}|epix|venu|instinct|enduro|v[ií]voactive\\s*[4-6]|quatix|tactix)\\b", "group_regex": "\\b(?:f[eē]n+ix\\s*[5-8](?:\\s*pro|\\s*plus|x)?|forerunner\\s*\\d{2,3}|epix(?:\\s*pro)?|venu\\s*(?:[2-4]s?|x1|sq\\s*2?)|instinct\\s*[23]?|enduro\\s*[23]?|v[ií]voactive\\s*[4-6]|quatix\\s*\\d|tactix\\s*\\d|4[0-9]\\s?mm|5[01]\\s?mm|solar|amoled|sapphire)\\b", "group_type": "model_required", "strict_group": true, "min_price": 35, "threshold": 0.25, "good_threshold": 0.17, "min_profit_eur": 40, "min_roi": 0.22}
   ],
   "candidate_min_samples": 3,
   "profitability": {
+    "price_tiers": [
+      {"below": 50, "min_profit": 12, "min_roi": 0.4},
+      {"below": 100, "min_profit": 18, "min_roi": 0.35},
+      {"below": 200, "min_profit": 28, "min_roi": 0.28},
+      {"below": 400, "min_profit": 40, "min_roi": 0.22}
+    ],
     "market_resale_factor": 0.95,
     "buyer_negotiation_rate": 0.04,
     "selling_fee_rate": 0.02,
@@ -1146,6 +1201,7 @@
     "tavily_per_day": 20
   },
   "discovery": {
+    "zones_per_run": 10,
     "enabled": true,
     "max_requests": 18,
     "lookups_per_run": 5,
@@ -1154,7 +1210,7 @@
     "lookup_days": 4,
     "external_per_run": 6,
     "defaults": {
-      "min_price": 50,
+      "min_price": 25, "min_price_ratio": 0.4,
       "min_profit_eur": 20,
       "min_roi": 0.3,
       "min_deal_profit": 20,
@@ -1165,7 +1221,7 @@
       "exclude_regex": ["\\bair\\s?pods?\\b(?!\\s*max)", "\\bapple\\s+watch\\b", "\\bdyson\\b"]
     },
     "categories": {
-      "mp-phones": {"label": "Телефоны других моделей", "capacity_matters": true},
+      "mp-phones": {"battery_costs": [{"below": 80, "cost": 55}, {"below": 85, "cost": 25}], "label": "Телефоны других моделей", "capacity_matters": true},
       "mp-tablets": {"label": "Планшеты и e-readers", "capacity_matters": true, "screen_matters": true},
       "mp-computers": {"label": "Ноутбуки, компьютеры и мониторы", "capacity_matters": true, "screen_matters": true},
       "mp-pc-parts": {"label": "Видеокарты и процессоры", "kind": "pc_parts"},

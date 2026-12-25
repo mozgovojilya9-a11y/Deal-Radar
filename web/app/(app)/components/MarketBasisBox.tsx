@@ -43,8 +43,14 @@ export function MarketBasisBox({ deal }: { deal: Deal }) {
         </div>
         <div className={basis.nl ? "" : "missing"}>
           <dt>Marktplaats{basis.nl?.basis === "same" && condition ? ", «" + condition + "»" : ""}</dt>
-          <dd>{basis.nl ? <>{euro(basis.nl.value, true)}<small>{basis.nl.count} объявл.{basis.nl.basis === "all" && condition ? ", пересчёт на «" + condition + "»" : ""}</small></> : <small>мало объявлений</small>}</dd>
+          <dd>{basis.nl ? <>{euro(basis.nl.value, true)}<small>{basis.nl.count} объявл.{basis.nl.basis === "all" && condition ? ", пересчёт на «" + condition + "»" : basis.nl.basis === "family" ? " близких версий, взята нижняя цена" : ""}</small></> : <small>мало объявлений</small>}</dd>
         </div>
+        {basis.sold ? (
+          <div>
+            <dt>Уже зарезервированы</dt>
+            <dd>{euro(basis.sold.value, true)}<small>{basis.sold.count} объявл. — близко к цене продажи</small></dd>
+          </div>
+        ) : null}
         <div className={basis.eu ? "" : "missing"}>
           <dt>Б/у в Европе</dt>
           <dd>{basis.eu ? <>{euro(basis.eu.value, true)}<small>{basis.eu.count} предл. · {basis.eu.domains} сайт.</small></> : <small>не найдено</small>}</dd>

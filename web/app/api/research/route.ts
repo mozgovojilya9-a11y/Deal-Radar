@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { offerLimits, resaleEconomics, PROFITABILITY } from "@/lib/economics";
+import { offerLimits, profitFloors, resaleEconomics, PROFITABILITY } from "@/lib/economics";
 import { isMarktplaats, researchMarket, type ResearchProgress } from "@/lib/market-research";
 import { understandQuery } from "@/lib/query-understanding";
+import { MIN_SELLER_DAYS, checkSellers, tenureLabel } from "@/lib/seller";
 import { requireAccess } from "@/lib/access";
 import { visitorAllowed, visitorFrom } from "@/lib/visitor";
 
@@ -48,6 +49,7 @@ export async function POST(request: NextRequest) {
 
   const marketplacePages = Number.isFinite(Number(body.pages)) ? Math.max(1, Math.min(10, Number(body.pages))) : 5;
 
+  const started = Date.now();
   const run = async (onProgress?: (event: ResearchProgress) => void) => {
     const research = await researchMarket(query, {
       onProgress,
@@ -55,7 +57,7 @@ export async function POST(request: NextRequest) {
       marktplaatsOnly: true,
       location: postcode && radiusKm ? { postcode, distanceKm: radiusKm } : undefined,
       budgetMs: 45000,
-      // Up to 5 Marktplaats pages (500 listings) instead of the first 100.
+      // Up to 5 Marktplaats pages of 30 listings.
       marketplacePages,
     });
     // Market value: independent sources only. Marktplaats offers are the things you can buy.
@@ -63,20 +65,34 @@ export async function POST(request: NextRequest) {
     const newSeg = research.segments.new;
     const basisIsNew = valuation.marketValue === null && newSeg.count >= 2 && new Set(newSeg.domains).size >= 2;
     const resaleBasis = valuation.conservativeValue ?? (basisIsNew ? newSeg.median : null);
-    const listings = research.marketplace.offers
+    const valued = research.marketplace.offers
       .filter((offer) => isMarktplaats(offer.domain) && (maxPrice === null || offer.price <= maxPrice) && (minPrice === null || offer.price >= minPrice))
       .map((offer) => {
         const economics = resaleBasis ? resaleEconomics(offer.price, resaleBasis, basisIsNew) : null;
         // Far below the independent market value: fakes, parts or scams are flagged, never "deals".
         const suspicious = valuation.marketValue !== null && offer.price < valuation.marketValue * 0.4;
+        const floors = profitFloors(offer.price);
         const status = suspicious ? "suspicious"
-          : economics && valuation.confidence === "high" && economics.profit >= 50 && economics.roi >= PROFITABILITY.strong_min_roi ? "strong"
-          : economics && valuation.confidence !== "none" && economics.profit >= PROFITABILITY.min_profit_eur && economics.roi >= PROFITABILITY.min_roi ? "good" : "candidate";
-        const limits = economics && !suspicious && (status === "strong" || status === "good") ? offerLimits(offer.price, economics.netSale) : null;
+          : economics && valuation.confidence === "high" && economics.profit >= floors.minProfit && economics.roi >= Math.max(floors.minRoi, PROFITABILITY.strong_min_roi) ? "strong"
+          : economics && valuation.confidence !== "none" && economics.profit >= floors.minProfit && economics.roi >= floors.minRoi ? "good" : "candidate";
+        const limits = economics && !suspicious && (status === "strong" || status === "good") ? offerLimits(offer.price, economics.netSale, floors.minProfit, floors.minRoi) : null;
         return { ...offer, maxOffer: limits?.maxOffer ?? null, openingOffer: limits?.openingOffer ?? null, estimatedProfit: suspicious ? null : economics?.profit ?? null, profitRoi: suspicious ? null : economics?.roi ?? null, status,
           warning: suspicious ? "Цена в " + (valuation.marketValue! / offer.price).toFixed(1) + " раза ниже рынка — вероятна подделка или мошенничество" : null };
       })
       .sort((a, b) => Number(a.status === "suspicious") - Number(b.status === "suspicious") || (b.estimatedProfit ?? -Infinity) - (a.estimatedProfit ?? -Infinity));
+    // The same rule as the radar: a deal needs a seller with three months on Marktplaats. The best ones are checked.
+    const toCheck = valued.filter((offer) => offer.status === "strong" || offer.status === "good").slice(0, 16);
+    const sellers = await checkSellers(toCheck.map((offer) => offer.url), Math.min(Date.now() + 12_000, started + 55_000));
+    const checked = new Set(toCheck.map((offer) => offer.url));
+    const listings = valued.flatMap((offer) => {
+      if (offer.status !== "strong" && offer.status !== "good") return [offer];
+      const seller = sellers.get(offer.url);
+      if (seller?.status === "gone") return [];
+      if (seller?.days != null && seller.days < MIN_SELLER_DAYS) return [{ ...offer, status: "suspicious", estimatedProfit: null, profitRoi: null, maxOffer: null, openingOffer: null,
+        warning: "Продавец на Marktplaats всего " + tenureLabel(seller.days) + " — риск обмана" }];
+      if (seller?.days == null) return [{ ...offer, status: "candidate", warning: checked.has(offer.url) ? "Стаж продавца не удалось проверить — посмотри его профиль" : "Стаж продавца не проверен" }];
+      return [{ ...offer, sellerDays: seller.days }];
+    }).sort((a, b) => Number(a.status === "suspicious") - Number(b.status === "suspicious"));
     const warnings = [
       ...(valuation.marketValue === null ? ["Рыночная стоимость не определена: " + valuation.reason + ". Цены Marktplaats как замена не используются."] : []),
       ...(research.providersUsed.length === 0 ? ["Все поисковые системы сейчас ограничили запросы; показаны объявления Marktplaats, рыночная цена считается по прямому поиску других сайтов."] : []),

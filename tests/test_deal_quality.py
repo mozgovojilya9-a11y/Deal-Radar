@@ -104,7 +104,7 @@ class SavedListingRulesTest(unittest.TestCase):
 
     def test_a_saved_auction_is_a_bid(self):
         item = bot.cached_listing_item(self.saved("Tissot - Chemin Des Tourelles Powermatic 80 - Zonder minimumprijs", 90.0))
-        self.assertEqual(item["ptype"], "MIN_BID")
+        self.assertEqual(item["ptype"], "AUCTION")
         self.assertEqual(bot.cached_listing_item(self.saved("Tissot PRX"))["ptype"], "FIXED")
 
     def test_looking_for_a_new_owner_is_still_a_sale(self):

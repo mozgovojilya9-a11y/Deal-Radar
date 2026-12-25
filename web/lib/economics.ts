@@ -14,6 +14,20 @@ export const PROFITABILITY = {
   new_resale_factor: 0.62,
 } as const;
 
+/** Floors for cheap items: fewer euros, a higher return. Mirrors `profitability.price_tiers` in /config.json. */
+export const PRICE_TIERS = [
+  { below: 50, min_profit: 12, min_roi: 0.4 },
+  { below: 100, min_profit: 18, min_roi: 0.35 },
+  { below: 200, min_profit: 28, min_roi: 0.28 },
+  { below: 400, min_profit: 40, min_roi: 0.22 },
+] as const;
+
+/** What a deal must bring at this asking price. */
+export function profitFloors(askingPrice: number): { minProfit: number; minRoi: number } {
+  const tier = PRICE_TIERS.find((row) => askingPrice < row.below);
+  return tier ? { minProfit: tier.min_profit, minRoi: tier.min_roi } : { minProfit: 50, minRoi: PROFITABILITY.min_roi };
+}
+
 export type Economics = {
   resaleBasis: number;
   expectedResale: number;

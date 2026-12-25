@@ -123,6 +123,7 @@ class CacheTest(unittest.TestCase):
     def setUp(self):
         self.db = sqlite3.connect(":memory:")
         self.db.execute("CREATE TABLE authenticity_checks(id TEXT PRIMARY KEY, price REAL, checked_at INTEGER NOT NULL, seller_json TEXT, ai_json TEXT)")
+        self.db.execute("CREATE TABLE listing_pages(id TEXT PRIMARY KEY, checked_at INTEGER NOT NULL, page_json TEXT NOT NULL)")
 
     def test_checks_once_per_price_and_respects_the_budget(self):
         listing = item("Dyson Airwrap", 360)

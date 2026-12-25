@@ -7,9 +7,10 @@ import { RESEARCH_HISTORY_KEY, loadJson, readHistory, rememberQuery, storeJson }
 import type { Deal } from "@/lib/deals";
 import type { SearchSettings } from "@/lib/settings";
 import { radiusLabel } from "@/lib/settings";
+import { tenureLabel } from "@/lib/seller";
 import { euro, pct } from "./ui";
 
-type Offer = { id: number; title: string; price: number; url: string; domain: string; segment: "new" | "used" | "refurbished"; city?: string; distanceKm?: number | null; itemCondition?: string | null; official?: boolean; estimatedProfit?: number | null; profitRoi?: number | null; maxOffer?: number | null; openingOffer?: number | null; status?: string; imageUrl?: string | null; postedAt?: string | null; warning?: string | null };
+type Offer = { id: number; title: string; price: number; url: string; domain: string; segment: "new" | "used" | "refurbished"; city?: string; distanceKm?: number | null; itemCondition?: string | null; official?: boolean; estimatedProfit?: number | null; profitRoi?: number | null; maxOffer?: number | null; openingOffer?: number | null; status?: string; imageUrl?: string | null; postedAt?: string | null; warning?: string | null; sellerDays?: number | null };
 type Result = {
   query: string; originalQuery?: string; corrections?: string[]; checkedAt: string; durationMs: number;
   identity: { searchName: string; aliases: string[]; modelCodes: string[] };
@@ -205,7 +206,7 @@ export function Research({ settings, onOpen }: { settings: SearchSettings; onOpe
                   {item.maxOffer ? <p className="offer-line">Торг: начни с {euro(item.openingOffer)}, максимум {euro(item.maxOffer)}</p> : null}
                   <div className="search-result-actions">
                     <span className={"confidence-badge c-" + confidence.toLowerCase()}>{confidence}</span>
-                    {item.warning ? <span className="status-warn">⚠ {item.warning}</span> : <span className="status-ok">Активно</span>}
+                    {item.warning ? <span className="status-warn">⚠ {item.warning}</span> : <span className="status-ok">{item.sellerDays != null ? "✓ продавец " + tenureLabel(item.sellerDays) : "Активно"}</span>}
                     <a href={item.url} target="_blank" rel="noopener noreferrer">Marktplaats ↗</a>
                     {onOpen ? <button type="button" className="link-button" onClick={() => onOpen(toDeal(item, result))}>Спросить AI</button> : null}
                   </div>

@@ -15,8 +15,10 @@ export type Sort = "profit" | "score" | "distance" | "discount" | "newest" | "pr
 export const SORTS: Array<[Sort, string]> = [["profit", "По прибыли"], ["score", "По баллу сделки"], ["distance", "Ближе ко мне"], ["discount", "По скидке"], ["newest", "Сначала новые"], ["price", "Сначала дешевле"]];
 
 /** Catalogue view state kept by the page, so it survives switching tabs. */
-export type CatalogFilters = { search: string; category: string; dropsOnly: boolean; tier: Tier };
-export const NO_FILTERS: CatalogFilters = { search: "", category: "", dropsOnly: false, tier: "all" };
+export type CatalogFilters = { search: string; category: string; dropsOnly: boolean; cheapOnly: boolean; tier: Tier };
+/** "Недорогие": bargains that need little money up front. */
+export const CHEAP_LIMIT = 100;
+export const NO_FILTERS: CatalogFilters = { search: "", category: "", dropsOnly: false, cheapOnly: false, tier: "all" };
 
 const inCategory = (deal: Deal, category: string) =>
   !category || (category.startsWith("group:") ? groupOf(deal.category_key) === category.slice(6) : deal.category_key === category);
@@ -30,15 +32,16 @@ export function CatalogTab({ deals, counts, scannedAt, lastLoaded, loading, refr
   settings: SearchSettings; onSettings: (next: SearchSettings) => void; activeCount: number; onOpenSettings: () => void;
   savedIds: string[]; newIds: Set<string>; onSave: (id: string) => void; onOpen: (deal: Deal) => void;
 }) {
-  const { search, category, dropsOnly, tier } = filters;
+  const { search, category, dropsOnly, cheapOnly, tier } = filters;
   // This tab is mounted after hydration, so device storage can be read on the first render.
   const [savedSearches, setSavedSearches] = useState<SavedSearch[]>(() => typeof window === "undefined" ? [] : loadJson(SAVED_KEY, readSavedSearches));
   const [history, setHistory] = useState<string[]>(() => typeof window === "undefined" ? [] : loadJson(HISTORY_KEY, readHistory));
   const [focused, setFocused] = useState(false);
 
   const matchesSearch = useMemo(() => catalogMatcher(search), [search]);
-  const visible = useMemo(() => deals.filter((deal) => inCategory(deal, category) && (!dropsOnly || deal.price_dropped_at) && matchesSearch(deal)),
-    [deals, category, matchesSearch, dropsOnly]);
+  const visible = useMemo(() => deals.filter((deal) => inCategory(deal, category) && (!dropsOnly || deal.price_dropped_at) && (!cheapOnly || deal.price <= CHEAP_LIMIT) && matchesSearch(deal)),
+    [deals, category, matchesSearch, dropsOnly, cheapOnly]);
+  const cheapCount = useMemo(() => deals.filter((deal) => deal.price <= CHEAP_LIMIT && deal.status !== "candidate").length, [deals]);
   const dropCount = useMemo(() => deals.filter((deal) => deal.price_dropped_at).length, [deals]);
   const byTier = useMemo(() => ({
     strong: visible.filter((deal) => deal.status === "strong"),
@@ -61,7 +64,7 @@ export function CatalogTab({ deals, counts, scannedAt, lastLoaded, loading, refr
     [item.text, item.category ? categoryName(item.category) : "", item.dropsOnly ? "↓ цена" : ""].filter(Boolean).join(" · ");
   const scanAgeHours = scannedAt && lastLoaded ? (lastLoaded - new Date(scannedAt).getTime()) / 3_600_000 : null;
   const shown = tier === "all" ? null : byTier[tier];
-  const listKey = [tier, category, search, sort, dropsOnly].join("|");
+  const listKey = [tier, category, search, sort, dropsOnly, cheapOnly].join("|");
   const grid = (list: Deal[]) => <DealGrid deals={list} savedIds={savedIds} newIds={newIds} resetKey={listKey} onSave={onSave} onOpen={onOpen} />;
 
   function remember() {
@@ -132,6 +135,7 @@ export function CatalogTab({ deals, counts, scannedAt, lastLoaded, loading, refr
       ) : null}
 
       <div className="active-chips">
+        {cheapCount || cheapOnly ? <button type="button" className={cheapOnly ? "chip-on" : "chip-toggle"} aria-pressed={cheapOnly} onClick={() => onFilters({ cheapOnly: !cheapOnly })}>Недорогие до €{CHEAP_LIMIT} · {cheapCount}</button> : null}
         {dropCount || dropsOnly ? <button type="button" className={dropsOnly ? "chip-on" : "chip-toggle"} aria-pressed={dropsOnly} onClick={() => onFilters({ dropsOnly: !dropsOnly })}>↓ Цена снижена · {dropCount}</button> : null}
         {settings.location && settings.radiusKm !== null ? <button type="button" onClick={() => onSettings({ ...settings, radiusKm: null })}>≤ {settings.radiusKm} км от {settings.location.city || settings.location.label} ×</button> : null}
         {settings.minPrice !== null || settings.maxPrice !== null ? <button type="button" onClick={() => onSettings({ ...settings, minPrice: null, maxPrice: null })}>{settings.minPrice !== null ? "от " + euro(settings.minPrice) + " " : ""}{settings.maxPrice !== null ? "до " + euro(settings.maxPrice) : ""} ×</button> : null}
@@ -161,7 +165,7 @@ export function CatalogTab({ deals, counts, scannedAt, lastLoaded, loading, refr
       ) : !visible.length ? (
         <div className="state-panel"><div className="state-icon">⌁</div><h3>Ничего не подходит</h3>
           <p>{counts?.feed ? "В каталоге " + counts.feed.toLocaleString("ru-RU") + " выгодных предложений, но они не проходят текущие фильтры." : "Подтверждённо выгодных предложений сейчас нет. Здесь появятся только те, где прибыль подтверждена независимыми ценами."}</p>
-          {activeCount || category || search || dropsOnly ? <button className="secondary-button" onClick={() => { onFilters({ search: "", category: "", dropsOnly: false }); onSettings({ ...DEFAULT_SETTINGS, location: settings.location }); }}>Сбросить фильтры</button> : null}
+          {activeCount || category || search || dropsOnly || cheapOnly ? <button className="secondary-button" onClick={() => { onFilters({ search: "", category: "", dropsOnly: false, cheapOnly: false }); onSettings({ ...DEFAULT_SETTINGS, location: settings.location }); }}>Сбросить фильтры</button> : null}
         </div>
       ) : shown ? (shown.length ? grid(shown) : <p className="tier-empty">В этой группе сейчас пусто.</p>) : (
         <div className="deal-tiers">

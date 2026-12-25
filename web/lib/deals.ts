@@ -1,4 +1,5 @@
 import type { Authenticity } from "./authenticity";
+import type { SellerInfo } from "./seller";
 
 export type MarketBasis = {
   method: "nl+eu" | "nl" | "eu" | "new";
@@ -10,10 +11,12 @@ export type MarketBasis = {
   agree: boolean | null;
   /** Limited by the new price in shops. */
   capped: boolean;
-  nl: { value: number; count: number; basis: "same" | "all"; spread: number | null; cheaper_than: number;
+  nl: { value: number; count: number; basis: "same" | "all" | "family"; spread: number | null; cheaper_than: number;
     examples: Array<{ price: number; condition: string | null; url: string; title: string; city: string | null }> } | null;
   eu: { value: number; count: number; domains: number } | null;
   new: { price: number; sources: number } | null;
+  /** Reserved listings of the model: what buyers agreed to pay. */
+  sold?: { value: number; count: number } | null;
 };
 
 export type DealStatus = "strong" | "good" | "candidate" | "reserved";
@@ -80,6 +83,17 @@ export type Deal = {
   /** Scanner's authenticity check of a would-be deal; "check" keeps it out of the deals and alerts. */
   authenticity?: Authenticity | null;
   seller_id?: string | null;
+  /** How long the seller is on Marktplaats; deals need at least three months. */
+  seller?: SellerInfo | null;
+  /** Bids on the listing so far (the asking price is open to offers when price_type is MIN_BID). */
+  best_bid?: number | null;
+  min_bid?: number | null;
+  bids?: number | null;
+  views?: number | null;
+  favorites?: number | null;
+  /** Battery health in percent and what its wear takes off the resale price. */
+  battery?: number | null;
+  wear_cost?: number | null;
   delivery?: string | null;
   /** Distance from the user's location, computed by /api/deals. */
   user_distance_km?: number | null;
@@ -138,8 +152,13 @@ export type ScannerStats = {
   demoted?: number;
   verifiedInactive?: number;
   livenessChecked?: number;
+  /** Searches of one model in the price band where a deal would be, and the listings they brought. */
+  zoneRequests?: number;
+  zoneListings?: number;
+  pagesOpened?: number;
+  rejectedNewSeller?: number;
+  sellerUnknown?: number;
   technicalErrors?: number;
-  minBidCandidates?: number;
   rejectedSpread?: number;
   geocoded?: number;
   cachedCandidatesReevaluated?: number;

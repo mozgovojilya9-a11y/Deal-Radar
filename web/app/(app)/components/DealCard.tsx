@@ -3,6 +3,7 @@
 import type { Deal } from "@/lib/deals";
 import { CONFIDENCE_LABEL, STATUS_LABEL, ScoreRing, dateLabel, euro } from "./ui";
 import { needsAuthCheck } from "@/lib/authenticity";
+import { tenureLabel } from "@/lib/seller";
 import { CONDITION_RU, cheaperThanLabel } from "./MarketBasisBox";
 
 export function distanceOf(deal: Deal): number | null {
@@ -40,7 +41,7 @@ export function DealCard({ deal, saved, isNew, onSave, onOpen }: { deal: Deal; s
       <div className="deal-content">
         <div className="deal-meta"><span>{deal.category_label}</span><span>{dateLabel(deal.posted_at || deal.first_detected_at || deal.detected_at)}</span></div>
         <div className="status-row">
-          <div className={"deal-status " + (held ? "auth" : status)}>{held ? "Проверить подлинность" : STATUS_LABEL[status]}{deal.price_type === "MIN_BID" ? " · bieden" : ""}</div>
+          <div className={"deal-status " + (held ? "auth" : status)}>{held ? "Проверить подлинность" : STATUS_LABEL[status]}{deal.price_type === "MIN_BID" ? " · торг открыт" : ""}</div>
           {!candidate && deal.deal_score != null ? <ScoreRing score={deal.deal_score} /> : null}
         </div>
         <button className="deal-title" onClick={onOpen}>{deal.title}</button>
@@ -59,11 +60,12 @@ export function DealCard({ deal, saved, isNew, onSave, onOpen }: { deal: Deal; s
         {deal.market_basis && (deal.market_basis.new || deal.market_basis.nl) ? (
           <p className="anchor-line">
             {deal.market_basis.new ? <span>новый {euro(deal.market_basis.new.price)}</span> : null}
-            {deal.market_basis.nl ? <span>{deal.market_basis.nl.basis === "same" && deal.market_basis.condition ? CONDITION_RU[deal.market_basis.condition] : "б/у"} на MP {euro(deal.market_basis.nl.value)}</span> : null}
+            {deal.market_basis.nl ? <span>{deal.market_basis.nl.basis === "same" && deal.market_basis.condition ? CONDITION_RU[deal.market_basis.condition] : deal.market_basis.nl.basis === "family" ? "похожие" : "б/у"} на MP {euro(deal.market_basis.nl.value)}</span> : null}
           </p>
         ) : null}
         {!held && cheaperThanLabel(deal.market_basis) ? <p className="cheaper-line">{cheaperThanLabel(deal.market_basis)}</p> : null}
         {held && deal.authenticity?.reasons[0] ? <p className="auth-line">⚠ {deal.authenticity.reasons[0]}</p> : null}
+        {!candidate && deal.seller ? <p className="auth-line ok">✓ Продавец {tenureLabel(deal.seller.days)} на Marktplaats{deal.best_bid ? " · ставка " + euro(deal.best_bid) : ""}</p> : null}
         {photoChecked ? <p className="auth-line ok">✓ Фото проверены ИИ на подделку</p> : null}
         {!candidate && deal.max_offer_price ? <p className="offer-line">Торг: начни с {euro(deal.opening_offer_price)}, максимум {euro(deal.max_offer_price)}</p> : null}
         <div className="evidence-line" title="Независимые источники рыночной цены и уверенность оценки">

@@ -125,7 +125,7 @@ class ComparablesTest(unittest.TestCase):
     def test_plain_units_count_bundles_and_broken_ones_do_not(self):
         db = sqlite3.connect(":memory:")
         db.execute("CREATE TABLE listings(id TEXT, qkey TEXT, grp TEXT, title TEXT, price REAL, item_condition TEXT, price_type TEXT, "
-                   "reserved INTEGER, last_seen INTEGER, url TEXT, city TEXT)")
+                   "reserved INTEGER, last_seen INTEGER, url TEXT, city TEXT, biased INTEGER DEFAULT 0)")
         rows = [
             ("a", "PlayStation 5 Digital Edition", 700, "Zo goed als nieuw", "FIXED", 0),
             ("b", "PS5 Digital - bieden", 650, "Zo goed als nieuw", "MIN_BID", 0),          # the seller's minimum counts
@@ -135,7 +135,7 @@ class ComparablesTest(unittest.TestCase):
             ("f", "PS5 Digital", 690, "Zo goed als nieuw", "FIXED", 1),                      # reserved
             ("g", "PS5 Digital", 10, "Gebruikt", "SEE_DESCRIPTION", 0),                      # no real price
         ]
-        db.executemany("INSERT INTO listings VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+        db.executemany("INSERT INTO listings VALUES(?,?,?,?,?,?,?,?,?,?,?,0)",
                        [(i, "ps5", "digital", title, price, cond, ptype, res, 100, "https://www.marktplaats.nl/v/x/" + i, "Utrecht")
                         for i, title, price, cond, ptype, res in rows])
         comps = bot.nl_comparables(db, "ps5", "digital", "x", 0)
@@ -147,13 +147,13 @@ class ComparablesTest(unittest.TestCase):
 class LearnFactorsTest(unittest.TestCase):
     def test_factors_are_learned_from_enough_models(self):
         db = sqlite3.connect(":memory:")
-        db.execute("CREATE TABLE listings(id TEXT, qkey TEXT, grp TEXT, price REAL, item_condition TEXT, price_type TEXT, reserved INTEGER, last_seen INTEGER)")
+        db.execute("CREATE TABLE listings(id TEXT, qkey TEXT, grp TEXT, price REAL, item_condition TEXT, price_type TEXT, reserved INTEGER, last_seen INTEGER, biased INTEGER DEFAULT 0)")
         rows = []
         for model in range(6):
             for i in range(5):
                 rows.append((f"{model}n{i}", "q", f"g{model}", 120, "Nieuw", "FIXED", 0, 100))
                 rows.append((f"{model}u{i}", "q", f"g{model}", 80, "Gebruikt", "FIXED", 0, 100))
-        db.executemany("INSERT INTO listings VALUES(?,?,?,?,?,?,?,?)", rows)
+        db.executemany("INSERT INTO listings VALUES(?,?,?,?,?,?,?,?,0)", rows)
         factors = bot.learn_condition_factors(db, 0)
         self.assertGreater(factors["new"], 1.1)
         self.assertLess(factors["used"], 0.9)
@@ -304,7 +304,8 @@ class SearchTest(unittest.TestCase):
         self.assertEqual(bot.primary_rejection(q, rental, {"nationwide_search": True}), "title")
         for title in ("Tissot - PRS 516 - Zonder minimumprijs", "Veiling - JBL Charge 5", "Diesel Chronograph - Zonder Minimumprijs"):
             auction = bot.parse_listing({"itemId": "a1", "title": title, "priceInfo": {"priceCents": 8000, "priceType": "FIXED"}})
-            self.assertEqual(auction["ptype"], "MIN_BID", title)
+            self.assertEqual(auction["ptype"], "AUCTION", title)
+            self.assertEqual(bot.primary_rejection(q, auction, {"nationwide_search": True}), "price_type")
         plain = bot.parse_listing({"itemId": "p1", "title": "JBL Charge 5 zo goed als nieuw", "priceInfo": {"priceCents": 8000, "priceType": "FIXED"}})
         self.assertEqual(plain["ptype"], "FIXED")
 

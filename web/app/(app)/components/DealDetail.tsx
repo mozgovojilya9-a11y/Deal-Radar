@@ -9,6 +9,7 @@ import { ProductAdvisor } from "./ProductAdvisor";
 import { AuthenticityBox } from "./AuthenticityBox";
 import { MarketBasisBox } from "./MarketBasisBox";
 import { needsAuthCheck } from "@/lib/authenticity";
+import { tenureLabel } from "@/lib/seller";
 import { SCORE_MAX, type ScoreParts } from "@/lib/score";
 import { pricePosition, profitAt, profitSteps } from "@/lib/detail";
 import { CONFIDENCE_LABEL, STATUS_LABEL, ScoreRing, ageLabel, dateLabel, euro, pct } from "./ui";
@@ -19,7 +20,7 @@ const SCORE_ROWS: Array<[keyof ScoreParts, string, string]> = [
   ["evidence", "Доказательность", "сколько независимых цен и площадок за оценкой"],
   ["liquidity", "Ликвидность", "насколько активно модель продаётся"],
   ["freshness", "Свежесть", "как давно опубликовано объявление"],
-  ["risk", "Риски", "предупреждения, bieden, одна площадка"],
+  ["risk", "Риски", "предупреждения, одна площадка"],
 ];
 
 const REFERENCE_LABEL: Record<string, string> = {
@@ -100,11 +101,13 @@ export function DealDetail({ deal: initial, saved, bought, onSave, onClose, onHi
   // Only independent sources are evidence; legacy Marktplaats comparables are not shown as such.
   const sources = (deal.market_sources || []).filter((source) => /^https:\/\//.test(source.url) && !/marktplaats\.nl|2dehands\.be/.test(source.url));
   const marketValue = deal.market_value ?? (deal.price_reference_type === "market_blend" || deal.price_reference_type === "external_used" || deal.price_reference_type === "new_retail" ? deal.market_price : null);
-  // The profit breakdown and the calculator need the scanner's resale price; "bieden vanaf" has no real price.
-  const resale = deal.expected_resale_price != null && deal.price_type !== "MIN_BID" ? deal.expected_resale_price : null;
-  const steps = resale != null ? profitSteps(deal.price, resale) : null;
+  const resale = deal.expected_resale_price ?? null;
+  const wear = deal.wear_cost ?? 0;
+  // With a higher bid on the listing the seller will not take the asking price any more.
+  const toPay = Math.max(deal.price, deal.best_bid ?? 0);
+  const steps = resale != null ? profitSteps(toPay, resale, wear) : null;
   const whatIfValue = Number(whatIf.replace(",", "."));
-  const whatIfResult = resale != null && Number.isFinite(whatIfValue) && whatIfValue > 0 ? profitAt(whatIfValue, resale) : null;
+  const whatIfResult = resale != null && Number.isFinite(whatIfValue) && whatIfValue > 0 ? profitAt(whatIfValue, resale, wear) : null;
   const position = pricePosition(deal.price, sources);
   const STATUS_STEP: Record<string, string> = { ...STATUS_LABEL, rejected: "Без прибыли" };
   const why = status === "candidate"
@@ -140,6 +143,8 @@ export function DealDetail({ deal: initial, saved, bought, onSave, onClose, onHi
             <b>{held ? "Если это оригинал — выгодно, но" : status === "candidate" ? "Почему на проверке" : "Почему выгодно"}</b>
             <p>{why}</p>
           </div>
+
+          {deal.seller ? <p className="auth-line ok">✓ Продавец {tenureLabel(deal.seller.days)} на Marktplaats</p> : null}
 
           <AuthenticityBox deal={deal} />
 
@@ -269,7 +274,7 @@ export function DealDetail({ deal: initial, saved, bought, onSave, onClose, onHi
           ) : deal.market_basis ? null : <p className="detail-muted">Данных о цене пока мало{deal.valuation_reason ? ": " + deal.valuation_reason : ""}. Сканер перепроверит модель.</p>}
 
           <p className="detail-desc">{deal.description === undefined ? "Загружаю описание…" : deal.description || "Описание отсутствует в объявлении."}</p>
-          <div className="detail-facts"><span>⌖ {deal.city || "Нидерланды"}{distance != null ? " · " + Math.round(distance) + " км" : ""}</span>{deal.price_type === "MIN_BID" ? <span>Цена «bieden vanaf»</span> : null}</div>
+          <div className="detail-facts"><span>⌖ {deal.city || "Нидерланды"}{distance != null ? " · " + Math.round(distance) + " км" : ""}</span>{deal.price_type === "MIN_BID" ? <span>Торг открыт{deal.min_bid ? ": ставки от " + euro(deal.min_bid) : ""}</span> : null}{deal.bids ? <span>Ставок: {deal.bids}, лучшая {euro(deal.best_bid)}</span> : null}{deal.battery ? <span>Батарея {deal.battery}%</span> : null}{deal.views != null ? <span>{deal.views.toLocaleString("ru-RU")} просмотров{deal.favorites ? " · ♥ " + deal.favorites : ""}</span> : null}</div>
           {deal.warning_flags?.length ? <div className="warning-list"><strong>Обрати внимание</strong>{deal.warning_flags.map((flag) => <span key={flag}>⚠ {flag}</span>)}</div> : null}
 
           <div className="detail-actions">

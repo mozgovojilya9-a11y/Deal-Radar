@@ -148,7 +148,7 @@ cache. Raising `RESEARCH_RULES` in `bot.py` sends every earlier empty result bac
 
 **Deal score 0–100** (`deal_score` in `bot.py`, mirrored by `web/lib/score.ts`, both checked against
 `score_fixtures.json`): profit 30, ROI 20, evidence 25, liquidity 10, freshness 15, minus risk penalties (warnings,
-"bieden", single-site evidence). Best / Good / Watchlist are decided by the existing rules; the score orders deals
+single-site evidence). Best / Good / Watchlist are decided by the existing rules; the score orders deals
 inside a tier, is the "По баллу сделки" sort, and is broken down in the listing card.
 
 **Price drops.** `listing_prices` keeps every asking price a listing had (additive migration). The feed carries
@@ -169,7 +169,7 @@ Measured on the same 6 categories against live Marktplaats (external research of
 (−63 %)**, same number of listings (3216 / 3215; the listing-id sets differ only by live churn).
 
 **Categories:** Best deals (high confidence: ≥6 independent used offers from ≥2 sites), Good deals (confirmed profit,
-medium confidence or smaller margin), Watchlist (no independent value yet, too little data, bieden, wide price spread,
+medium confidence or smaller margin), Watchlist (no independent value yet, too little data, wide price spread,
 or a price suspiciously far below market), Rejected (shown in Analytics with the reason).
 
 ### Free services used (budget €0)
@@ -200,7 +200,7 @@ database (SQLite, cached by GitHub Actions) migrates itself additively.
 Every listing is valued **for its own condition** ("Nieuw", "Zo goed als nieuw", "Gebruikt", "Refurbished") from
 three anchors (`market_estimate` in `bot.py`): the new price in Dutch shops (two shops or the brand's own shop),
 other Marktplaats listings of the same model in the same condition (the scanner's database, last 21 days, fixed
-prices and "bieden vanaf" minimums, no bundles such as "+ 2 controllers", no reserved listings; the median of all conditions times a learned condition factor when fewer than five
+prices including those open to bids (MIN_BID), no bundles such as "+ 2 controllers", no reserved listings; the median of all conditions times a learned condition factor when fewer than five
 match), and used offers on other European platforms. Markets that agree within 30% are averaged; when they disagree
 the lower one counts. A used value never exceeds the new price for that condition (0.92 / 0.85 / 0.78). Queries
 without model groups never compare Marktplaats listings (they may be other models). This replaces the v6 rule
@@ -255,7 +255,7 @@ back automatically if the reservation is cancelled.
 ### Scanner (`bot.py`)
 - Comparable listings are stored with URL, condition, city, coordinates and price type (additive migration, no data is deleted), so `market_sources` contains real Marktplaats links behind every estimate.
 - Lifecycle: `evaluations` table with priority re-check queue, exponential back-off when data is missing, lease against parallel processing, liveness check (HTTP 404/410 = sold/removed) for listings missing from search, PDOK geocoding for older records without coordinates.
-- "Bieden vanaf" (MIN_BID) listings are evaluated but never used as comparables and only kept when profit is confirmed; auction ("Veiling") and lots ("2x …") are not single-item deals; generic accessory detection for device categories; wide price spread blocks a verified deal.
+- MIN_BID is an ordinary asking price with bidding switched on: such listings are deals and comparables like fixed prices; a bid above the asking price replaces it in the profit. Auctions ("Veiling") and lots ("2x …") are not single-item deals; generic accessory detection for device categories; wide price spread blocks a verified deal.
 - 11 new categories (Galaxy S, MacBook, iPad, Switch, Xbox Series, Steam Deck, Apple Watch, AirPods Pro 2, Sony FE lenses, Dyson, Sonos).
 - New metrics: found, evaluated, new, rejected, candidates, awaiting re-check, promoted, demoted, removed, technical errors.
 
@@ -278,6 +278,9 @@ cd web && npm test                             # identity, prices, economics, ad
 - Filters for category, price range, minimum discount, and distance.
 - Catalog refresh every 2 minutes and when the app returns to the foreground.
 - Local favorites and display preferences.
+- **Seller tenure.** Every would-be Best/Good listing is opened first. Sellers with fewer than `authenticity.min_seller_age_days` (90) on Marktplaats never enter the catalogue; when the page cannot be read the listing waits without an alert. The page also gives the whole description (the search cuts it at 200 characters), bids and reservation status.
+- **Deal zones.** `search.zone_requests` searches per run look for one model inside its deal band (0.42–0.82 of the typical price), newest first, longest unseen first. Listings found this way are marked `biased` and do not count towards the typical price while enough others exist.
+- **Cheap items.** `profitability.price_tiers` ask fewer euros and a higher return below €400 (mirrored in `web/lib/economics.ts`).
 - Server-validated Telegram Mini App authentication.
 - No Supabase and no dependency on your laptop remaining online.
 

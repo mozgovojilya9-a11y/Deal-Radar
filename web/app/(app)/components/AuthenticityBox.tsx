@@ -25,7 +25,7 @@ export function AuthenticityBox({ deal }: { deal: Deal }) {
           {ai.ask_seller.length ? <><small>Спроси у продавца</small><ul>{ai.ask_seller.map((question) => <li key={question}>{question}</li>)}</ul></> : null}
         </div>
       ) : auth && auth.risk_level === "high" ? <p className="detail-muted">Фото ещё не проверены ИИ — проверка придёт с одним из следующих сканирований.</p> : null}
-      {seller && seller.active_years != null ? (
+      {!deal.seller && seller && seller.active_years != null ? (
         <p className="auth-seller">Продавец на Marktplaats {seller.active_years > 0 ? seller.active_years + " " + years(seller.active_years) : seller.active_since || "меньше года"}{seller.seller_type === "BUSINESS" ? " · магазин" : ""}</p>
       ) : null}
       {checklist.length ? (

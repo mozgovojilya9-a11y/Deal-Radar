@@ -5,14 +5,14 @@ import { apiFetch } from "@/lib/api-client";
 import type { Deal, RunRecord, ScannerStats } from "@/lib/deals";
 import { DealCard } from "./DealCard";
 import { needsAuthCheck } from "@/lib/authenticity";
-import type { Tier } from "./tabs/CatalogTab";
+import { CHEAP_LIMIT, type Tier } from "./tabs/CatalogTab";
 import { RadarScope } from "./RadarScope";
 import { LineChart } from "./charts";
 import { ageLabel, euro } from "./ui";
 
 const fmt = (value: number | null | undefined) => value == null ? "—" : value.toLocaleString("ru-RU");
 
-export function Dashboard({ deals, stats, scannedAt, lastLoaded, saved, onSave, onOpen, onShowAll, onShowDrops }: {
+export function Dashboard({ deals, stats, scannedAt, lastLoaded, saved, onSave, onOpen, onShowAll, onShowDrops, onShowCheap }: {
   deals: Deal[];
   stats: ScannerStats | null;
   scannedAt: string | null;
@@ -23,6 +23,7 @@ export function Dashboard({ deals, stats, scannedAt, lastLoaded, saved, onSave, 
   onOpen: (deal: Deal) => void;
   onShowAll: (tier: Tier) => void;
   onShowDrops: () => void;
+  onShowCheap: () => void;
 }) {
   const [runs, setRuns] = useState<RunRecord[]>([]);
   useEffect(() => {
@@ -35,6 +36,8 @@ export function Dashboard({ deals, stats, scannedAt, lastLoaded, saved, onSave, 
   const drops = profitable.filter((deal) => deal.price_dropped_at);
   const profit = profitable.reduce((sum, deal) => sum + (Number(deal.estimated_profit) || 0), 0);
   const top = [...profitable].sort((a, b) => (b.deal_score ?? 0) - (a.deal_score ?? 0) || (b.estimated_profit ?? 0) - (a.estimated_profit ?? 0)).slice(0, 6);
+  // Good finds that need little money, when the main shelf does not show them already.
+  const cheap = profitable.filter((deal) => deal.price <= CHEAP_LIMIT && !top.includes(deal)).sort((a, b) => (b.deal_score ?? 0) - (a.deal_score ?? 0)).slice(0, 3);
   const ageHours = scannedAt && lastLoaded ? (lastLoaded - Date.parse(scannedAt)) / 3_600_000 : null;
   const healthy = ageHours !== null && ageHours <= 3;
 
@@ -67,6 +70,13 @@ export function Dashboard({ deals, stats, scannedAt, lastLoaded, saved, onSave, 
       {top.length ? (
         <div className="deal-grid">{top.map((deal) => <DealCard key={deal.listing_id} deal={deal} saved={saved.includes(deal.listing_id)} onSave={() => onSave(deal.listing_id)} onOpen={() => onOpen(deal)} />)}</div>
       ) : <p className="chart-empty">Сейчас нет предложений с подтверждённой прибылью. Радар показывает только то, что выгодно по независимым ценам.</p>}
+
+      {cheap.length ? (
+        <>
+          <div className="block-head"><h3>Недорогие находки</h3><button type="button" className="link-button" onClick={onShowCheap}>Все до €{CHEAP_LIMIT} →</button></div>
+          <div className="deal-grid">{cheap.map((deal) => <DealCard key={deal.listing_id} deal={deal} saved={saved.includes(deal.listing_id)} onSave={() => onSave(deal.listing_id)} onOpen={() => onOpen(deal)} />)}</div>
+        </>
+      ) : null}
 
       <div className="analytics-card-block">
         <div className="block-head"><h3>Активность радара</h3><small>уникальных объявлений за запуск, 7 дней</small></div>

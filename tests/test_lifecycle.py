@@ -122,16 +122,13 @@ class LifecycleTests(unittest.TestCase):
         finally:
             db.close()
 
-    def test_min_bid_listing_is_evaluated_but_never_strong(self):
+    def test_a_price_open_to_bids_is_an_asking_price(self):
         self.external.set(used=[400] * 6)
-        bids = [listing(f"bid{i}", 50, price_type="MIN_BID") for i in range(3)]
-        self.scan(bids + [listing("bid-deal", 200, price_type="MIN_BID")])
-        feed = self.feed()
-        self.assertEqual(feed["bid-deal"]["status"], "candidate")
-        self.assertIsNone(feed["bid-deal"]["estimated_profit"])
-        self.assertEqual(feed["bid-deal"]["price_type"], "MIN_BID")
-        self.assertTrue(any("bieden" in flag for flag in feed["bid-deal"]["warning_flags"]))
-        self.assertEqual(feed["bid-deal"]["market_value"], 400.0)
+        self.scan([listing("bid-deal", 200, price_type="MIN_BID")])
+        deal = self.feed()["bid-deal"]
+        self.assertIn(deal["status"], ("strong", "good"))
+        self.assertEqual(deal["price_type"], "MIN_BID")
+        self.assertGreater(deal["estimated_profit"], 0)
 
     def test_thin_evidence_from_one_website_is_held_back(self):
         self.external.used_domains = ("kleinanzeigen.de",)
@@ -193,19 +190,13 @@ class LifecycleTests(unittest.TestCase):
     def test_good_deal_under_current_rules_waits_for_its_schedule(self):
         self.assertEqual(self.rescan_with_rules(bot.VALUATION_RULES), 0)
 
-    def test_min_bid_without_confirmed_profit_is_not_kept_as_candidate(self):
-        self.scan([listing("lonely-bid", 300, price_type="MIN_BID")])
-        self.assertNotIn("lonely-bid", self.feed())
-        self.assertEqual(bot.load_feed()["scannerStats"]["rejectedPriceType"], 1)
-
     def test_multi_item_lots_and_auctions_are_not_single_item_deals(self):
         self.external.set(used=[400] * 6)
         seed = [listing(f"s{i}", 400) for i in range(6)]
         self.scan(seed + [listing("lot", 300, title="2x PS5 console"), listing("auction", 200, title="Veiling - PS5 console")])
         feed = self.feed()
         self.assertNotIn("lot", feed)
-        self.assertEqual(feed["auction"]["price_type"], "MIN_BID")
-        self.assertNotEqual(feed["auction"]["status"], "strong")
+        self.assertNotIn("auction", feed)
 
     def test_rate_limited_category_is_retried_not_lost(self):
         seed = [listing(f"s{i}", 400) for i in range(6)]

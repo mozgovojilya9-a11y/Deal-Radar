@@ -32,7 +32,7 @@ export function dealScore(deal: Partial<Scored>, listingAgeHours: number | null)
   const liquidity = 10 * Math.min(1, (samples + 0.5 * Math.trunc(Number(deal.marktplaats_samples) || 0)) / 30);
   const age = listingAgeHours;
   const freshness = age === null || !Number.isFinite(age) ? 0 : age <= 6 ? 15 : age <= 24 ? 12 : age <= 72 ? 9 : age <= 168 ? 6 : age <= 336 ? 3 : 0;
-  const risk = -(Math.min(12, 4 * (deal.warning_flags?.length || 0)) + (deal.price_type === "MIN_BID" ? 10 : 0) + (deal.needs_confirmation ? 8 : 0));
+  const risk = -(Math.min(12, 4 * (deal.warning_flags?.length || 0)) + (deal.price_type === "AUCTION" ? 10 : 0) + (deal.needs_confirmation ? 8 : 0));
   const total = profitPart + roiPart + evidence + liquidity + freshness + risk;
   return {
     total: Math.max(0, Math.min(100, halfUp(total))),
