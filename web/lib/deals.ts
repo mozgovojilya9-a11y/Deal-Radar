@@ -19,6 +19,9 @@ export type MarketBasis = {
   sold?: { value: number; count: number } | null;
 };
 
+/** How well a model sells on Marktplaats: listings of the last three weeks and how many of them found a buyer. */
+export type Demand = { listed: number; reserved: number; share: number; days: number | null; level: "high" | "normal" | "low" };
+
 export type DealStatus = "strong" | "good" | "candidate" | "reserved";
 
 export type Deal = {
@@ -37,6 +40,10 @@ export type Deal = {
   needs_confirmation?: boolean;
   estimated_profit?: number | null;
   profit_roi?: number | null;
+  /** Profit when the item only brings what the cheap quarter of comparable listings asks. */
+  profit_low?: number | null;
+  market_low?: number | null;
+  demand?: Demand | null;
   price_reference_type?: "market_blend" | "external_used" | "marktplaats" | "web_used" | "new_retail" | "insufficient_data";
   /** What the market value rests on: the new price, Marktplaats listings in the same condition, used prices abroad. */
   market_basis?: MarketBasis | null;

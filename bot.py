@@ -33,7 +33,7 @@ SCANNER_DATA_VERSION = "4"
 # Raise when valuation rules change: Good/Strong deals decided under older rules are re-checked at once.
 # 4: authenticity check (possible fakes are held for a manual check).
 # 5: market value from the new price, Marktplaats listings in the same condition and used prices abroad.
-VALUATION_RULES = 8
+VALUATION_RULES = 9
 # Raise when the external price search changes: models it found nothing for are searched again at once.
 # 3: BCC.nl and Google Search (Gemini) for shop prices; used value capped by the new price.
 RESEARCH_RULES = 3
@@ -53,7 +53,7 @@ HARD_BAD = re.compile(
     re.I,
 )
 # "Geen namaak" / "no fake" is a seller's assurance, not an admission: it must not reject the listing.
-_FAULT = r"(?:defect\w*|kapot\w*|gebarsten|barst(?:en|je|jes)?|scheur(?:en|tje|tjes)?|beschadig(?:d|de|ing|ingen)|haper(?:t|en|ingen)|strepen|schimmel|fungus|gebruik\w*sporen|kras(?:sen|je|jes)?|deuk(?:en|je|jes)?|(?:water|scherm|vocht)?\s?schade|namaak|nep|fake|replica|kopie|imitatie)"
+_FAULT = r"(?:defect\w*|kapot\w*|gebarsten|barst(?:en|je|jes)?|breuk(?:je|jes|en)?|verstopt|lekkage|storing(?:en)?|foutmelding(?:en)?|krom|scheur(?:en|tje|tjes)?|beschadig(?:d|de|ing|ingen)|haper(?:t|en|ingen)|strepen|schimmel|fungus|gebruik\w*sporen|kras(?:sen|je|jes)?|deuk(?:en|je|jes)?|(?:water|scherm|vocht)?\s?schade|namaak|nep|fake|replica|kopie|imitatie)"
 # Also lists: "geen krassen, deuken of barsten". "Geen krassen maar wel een barst" keeps the crack.
 NEGATED = re.compile(r"\b(?:geen|zonder|niet|no|not|nergens|vrij\s+van)\s+(?:(?!maar\b|wel\b|alleen\b)[\w'-]+\s+){0,2}" + _FAULT
                      + r"\b(?:\s*(?:,|/|\bof\b|\ben\b|\bnoch\b)\s*(?:(?!maar\b|wel\b)[\w'-]+\s+){0,2}?" + _FAULT + r"\b)*", re.I)
@@ -66,7 +66,16 @@ DAMAGE_RE = re.compile(
     r"|\bhaper(?:t|en|ingen)\b|\b(?:streep|strepen|streepje|lijn|lijnen|vlek|vlekken)\s+(?:in|op|over)\s+(?:het\s+|de\s+)?(?:beeld)?(?:scherm|display|beeld)\b"
     r"|\b(?:is|zijn|kant|achterkant|achterglas|voorglas|glas|scherm|camera'?s?|accu|lens|knop|poort)\s+(?:helaas\s+)?stuk\b"
     r"|\b(?:drukvlek|drukplek|inbrand)\w*\b|\bdoor\s+een\s+val\b|\b(?:is|een\s+keer|eens)\s+gevallen\b"
+    r"|\bbre?u?kje\b|\bbreuk(?:en)?\b|\bverstopt\b|\bkrom\b|\blekkage\b|\blekt\b|\bfoutmelding(?:en)?\b|\bstoring(?:en)?\b"
+    r"|\bmoet\s+(?:nog\s+)?(?:gerepareerd|gemaakt)\s+worden\b|\breparatie\s+nodig\b|\bdoet\s+het\s+niet\b"
     r"|\bcracked\b|\bbroken\b|\bdamaged\b", re.I)
+# Sold without a part everyone else includes: "alleen de drone", "zonder controller". Not comparable with a full set.
+STRIPPED_RE = re.compile(
+    r"\balleen\s+(?:de\s+)?drone\b|\bdrone\s+(?:only|alleen)\b|\b(?:losse|enkel\s+de)\s+drone\b"
+    r"|\bzonder\s+(?:de\s+)?(?:goggles|bril|controller|afstandsbediening|remote|accu'?s?|oplaadcase|laadcase)\b", re.I)
+# "Bieden vanaf €150": the asking price is where the bidding starts, not what the seller will accept.
+START_BID_RE = re.compile(r"\b(?:bied(?:en|ingen)?|bod(?:en)?)\s+(?:van\s?af|v\.?a\.?)(?=\s|\W|$)", re.I)
+START_BID_FLAG = "цена — только начало торга («bieden vanaf»)"
 # Not damage of the item: transport conditions, protection, a dented box.
 NO_DAMAGE_RE = re.compile(
     r"\b(?:tegen|bij|eventuele|mogelijke|voor)\s+(?:(?:eventuele|mogelijke|verlies|of|en)\s+)*(?:schade|beschadiging(?:en)?)\b"
@@ -82,6 +91,8 @@ PREPAY_RE = re.compile(r"(?<!geen )(?<!zonder )\b(?:vooruit\s?betal\w*|aanbetal\
 SOFT = [
     (re.compile(r"\b(krasje\w*|kras|krassen|deuk\w*|barst\w*|schade)\b", re.I), "в описании упомянуты царапины/повреждения"),
     (re.compile(r"(zonder|geen)\s+(doos|oplader|bon|factuur)", re.I), "нет коробки/зарядки/чека"),
+    (re.compile(r"\b(?:stenen|steentjes?|blokjes?|onderdelen|delen|stukjes)\b[^.\n]{0,25}\b(?:ontbre\w+|mis(?:t|sen))\b|\b(?:ontbre\w+|mis(?:t|sen))\b[^.\n]{0,25}\b(?:stenen|steentjes?|blokjes?|onderdelen|stukjes)\b", re.I), "могут не хватать деталей"),
+    (START_BID_RE, START_BID_FLAG),
     (PREPAY_RE, "просят предоплату — так часто обманывают"),
     (re.compile(r"alleen (via )?whatsapp|paypal vrienden|\bborg\b", re.I), "признаки мошенничества (только WhatsApp / PayPal друзьям)"),
     (re.compile(r"gerepareerd|reparatie|nieuw scherm|vervangen scherm", re.I), "был ремонт или замена экрана"),
@@ -316,7 +327,7 @@ NEW_PRICE_CAPS = {"new": 0.92, "like_new": 0.85, "used": 0.78, "refurbished": 0.
 # not lift the typical price of the plain product. ("Galaxy S24+" is a model name: no space before the plus.)
 BUNDLE_RE = re.compile(
     r"(?:^|\s)\+\s*\w|\bmet\s+(?:\d+|twee|drie|vier|vijf|extra)\s+(?:controllers?|games?|spellen|lenzen|objectieven|accu'?s|batterijen|bandjes)\b"
-    r"|\bbundel\b|\bbundle\b|\b\d+\s*(?:games|spellen)\b|\b(?:incl\.?|inclusief)\s+(?:\d+\s+)?(?:games?|spellen|controllers?)\b", re.I)
+    r"|\bbundel\b|\bbundle\b|\bfly\s?-?more\b|\bcombo\b|\b\d+\s*(?:games|spellen)\b|\b(?:incl\.?|inclusief)\s+(?:\d+\s+)?(?:games?|spellen|controllers?)\b", re.I)
 
 
 def condition_bucket(value):
@@ -397,11 +408,22 @@ def family_comparables(db, qkey, grp, exclude_id, since):
     return comps
 
 
-def learn_condition_factors(db, since):
+def learn_category_factors(db, since, general):
+    """The same per category, where enough models show it: sealed LEGO asks far more than a built set, a new cable does not.
+    Categories without enough evidence use the general factors."""
+    result = {}
+    for (qkey,) in db.execute("SELECT DISTINCT qkey FROM listings WHERE last_seen>=?", (since,)).fetchall():
+        result[qkey] = learn_condition_factors(db, since, qkey, general)
+    return result
+
+
+def learn_condition_factors(db, since, qkey=None, defaults=DEFAULT_CONDITION_FACTORS):
     """How much more (less) a condition asks than all listings of the same model, as a median over models."""
+    enough = 4 if qkey else 5
     rows = db.execute(
         "SELECT qkey, grp, price, item_condition FROM listings WHERE last_seen>=? AND grp NOT IN ('unknown', 'all', 'other') AND COALESCE(biased, 0)=0 "
-        "AND (price_type IS NULL OR price_type IN ('FIXED', 'MIN_BID')) AND COALESCE(reserved, 0)=0", (since,)).fetchall()
+        "AND (price_type IS NULL OR price_type IN ('FIXED', 'MIN_BID')) AND COALESCE(reserved, 0)=0" + (" AND qkey=?" if qkey else ""),
+        (since, qkey) if qkey else (since,)).fetchall()
     groups = {}
     for qkey, grp, price, condition in rows:
         groups.setdefault((qkey, grp), []).append((float(price or 0), condition_bucket(condition)))
@@ -415,7 +437,7 @@ def learn_condition_factors(db, since):
             same = _robust([price for price, kind in comps if kind == bucket])
             if len(same) >= 4:
                 ratios[bucket].append(statistics.median(same) / middle)
-    return {bucket: round(min(1.4, max(0.7, statistics.median(values))), 3) if len(values) >= 5 else DEFAULT_CONDITION_FACTORS[bucket]
+    return {bucket: round(min(1.4, max(0.7, statistics.median(values))), 3) if len(values) >= enough else defaults[bucket]
             for bucket, values in ratios.items()}
 
 
@@ -435,7 +457,19 @@ def market_estimate(q, price, bucket, comps, eu, new, factors, cfg, sold=(), fam
     listed = len(comps)
     comps = fair_sample([{"biased": 0, **comp} for comp in comps], min_all)
     factor = float(factors.get(bucket, DEFAULT_CONDITION_FACTORS.get(bucket, 1.0))) if known_bucket else 1.0
-    everything = _robust([comp["price"] for comp in comps])
+
+    def in_condition(comp):
+        """The price of another listing as if it were in this one's condition: a sealed set says less about a used one."""
+        if not known_bucket or comp["bucket"] not in DEFAULT_CONDITION_FACTORS:
+            return comp["price"] * factor
+        return comp["price"] * factor / float(factors.get(comp["bucket"], DEFAULT_CONDITION_FACTORS[comp["bucket"]]))
+
+    def all_conditions(rows):
+        """Prices in this condition, two ways: each converted by its own condition, or all by one factor. The lower counts."""
+        converted, plain = _robust([in_condition(comp) for comp in rows]), _robust([comp["price"] * factor for comp in rows])
+        return converted if not plain or statistics.median(converted) <= statistics.median(plain) else plain
+
+    everything = all_conditions(comps)
     same = _robust([comp["price"] for comp in comps if comp["bucket"] == bucket]) if known_bucket else []
     nl = None
     # A model listed fewer than min_liquidity times in the market window does not sell often enough to count
@@ -444,12 +478,12 @@ def market_estimate(q, price, bucket, comps, eu, new, factors, cfg, sold=(), fam
     if liquid and len(same) >= min_same:
         nl = {"value": statistics.median(same), "count": len(same), "basis": "same", "prices": same}
     elif liquid and len(everything) >= min_all:
-        nl = {"value": statistics.median(everything) * factor, "count": len(everything), "basis": "all", "prices": everything}
-    elif liquid and len(_robust([comp["price"] for comp in [*comps, *sold, *family]])) >= min_all:
+        nl = {"value": statistics.median(everything), "count": len(everything), "basis": "all", "prices": everything}
+    elif liquid and len(all_conditions([*comps, *sold, *family])) >= min_all:
         # Too few of the exact model: its close relatives, valued at their lower quartile to stay on the safe side.
         comps = [*comps, *sold, *family]
-        wider = _robust([comp["price"] for comp in comps])
-        nl = {"value": _quantile(wider, 0.25 if family else 0.5) * factor, "count": len(wider), "basis": "family" if family else "all", "prices": wider}
+        wider = all_conditions(comps)
+        nl = {"value": _quantile(wider, 0.25 if family else 0.5), "count": len(wider), "basis": "family" if family else "all", "prices": wider}
     # What buyers really agreed to: reserved listings pull the value towards their prices.
     sold_prices = _robust([comp["price"] for comp in sold])
     sold_value = statistics.median(sold_prices) * factor if len(sold_prices) >= int(settings.get("min_reserved", 4)) else None
@@ -506,8 +540,17 @@ def market_estimate(q, price, bucket, comps, eu, new, factors, cfg, sold=(), fam
         confidence = "none"
     if nl and nl["basis"] == "family" and confidence == "high":
         confidence = "medium"
+    # All evidence comes from listings in another condition (sealed sets for a built one): converted, not confirmed.
+    if confidence == "high" and nl and nl["basis"] == "all" and known_bucket and not any(comp["bucket"] in (bucket, None) for comp in comps):
+        confidence = "medium"
+    # What it still brings on a slow day: the cheap quarter of the comparable listings.
+    low = None
+    if value:
+        cheap = _quantile(nl["prices"], 0.25) if nl else None
+        spread_share = min(0.35, (eu.get("spread") or 0.2) / 2) if eu_value else 0.15
+        low = min(value, cheap if cheap else value * (1 - spread_share))
     return {
-        "value": round(value, 2) if value else None, "method": method, "confidence": confidence,
+        "value": round(value, 2) if value else None, "low": round(low, 2) if low else None, "method": method, "confidence": confidence,
         "condition": bucket if known_bucket else None, "factor": factor, "agree": agree, "capped": capped, "spread": spread,
         "nl": {key: (round(nl[key], 2) if key == "value" else nl[key]) for key in ("value", "count", "basis", "spread", "cheaper_than", "examples")} if nl else None,
         "eu": {"value": round(float(eu["value"]), 2), "count": int(eu.get("count") or 0), "domains": int(eu.get("domains") or 0)} if eu_value else None,
@@ -535,6 +578,71 @@ def market_reason(estimate):
     if estimate.get("capped"):
         parts.append("оценка ограничена ценой нового")
     return "; ".join(parts)
+
+
+def core_group(group):
+    """A model without storage, memory and connectivity: demand is judged for the model as a whole."""
+    tokens = [token for token in str(group or "").split("-") if not OPTIONAL_TOKEN_RE.match(token)]
+    return "-".join(tokens) or str(group or "")
+
+
+def demand_stats(db, since):
+    """How well each model sells: {(category, model): {"listed", "reserved", "share", "days", "level"}}.
+
+    Marktplaats marks a listing "Gereserveerd" when a buyer was found. The share of such listings and the days from
+    posting until the mark are the closest thing to a sales record. The level compares a model with all others.
+    """
+    found = {}
+    rows = db.execute(
+        "SELECT l.qkey, l.grp, COALESCE(l.reserved, 0), l.posted, l.first_seen, (SELECT MIN(h.at) FROM status_history h WHERE h.id=l.id AND h.status='reserved') "
+        "FROM listings l WHERE l.last_seen>=? AND l.grp NOT IN ('unknown', 'all', 'other')", (since,))
+    for qkey, group, reserved, posted, first_seen, reserved_at in rows:
+        # Only a real calendar date: stored "Vandaag" says nothing any more.
+        published = parse_listing_datetime(posted) if re.search(r"\d", str(posted or "")) and "geleden" not in str(posted) else None
+        started = min(published.timestamp(), first_seen or published.timestamp()) if published else None
+        for key in {(qkey, group), (qkey, core_group(group))}:
+            entry = found.setdefault(key, {"listed": 0, "reserved": 0, "times": []})
+            entry["listed"] += 1
+            if reserved:
+                entry["reserved"] += 1
+                # Seen for sale first, reserved later: only then is the moment of the sale known.
+                if started and reserved_at and first_seen and reserved_at >= first_seen + 600:
+                    entry["times"].append((reserved_at - started) / 86400)
+    exact = [entry for (qkey, group), entry in found.items() if core_group(group) == group]
+    total = sum(entry["listed"] for entry in exact)
+    average = sum(entry["reserved"] for entry in exact) / total if total else 0
+    result = {}
+    for key, entry in found.items():
+        share = entry["reserved"] / entry["listed"]
+        level = None
+        if entry["listed"] >= 10 and average:
+            level = "high" if entry["reserved"] >= 3 and share >= 1.4 * average \
+                else "low" if entry["listed"] >= 20 and share <= 0.4 * average else "normal"
+        result[key] = {"listed": entry["listed"], "reserved": entry["reserved"], "share": round(share, 3),
+                       "days": max(1, round(statistics.median(entry["times"]))) if len(entry["times"]) >= 4 else None, "level": level}
+    return result
+
+
+def demand_for(stats, qkey, group):
+    """Demand of a model: its own figures when there are enough listings, else those of the model in any storage."""
+    if not group or group in ("unknown", "all", "other"):
+        return None
+    own, core = stats.get((qkey, group)), stats.get((qkey, core_group(group)))
+    chosen = own if own and own["level"] else core
+    return chosen if chosen and chosen["level"] else None
+
+
+def deal_yield(db, since):
+    """Deals each model brought recently: {(category, group): count}."""
+    return {(qkey, group): count for qkey, group, count in db.execute(
+        "SELECT l.qkey, l.grp, COUNT(DISTINCT l.id) FROM listings l JOIN status_history h ON h.id=l.id "
+        "WHERE h.status IN ('strong', 'good') AND h.at>=? GROUP BY l.qkey, l.grp", (since,))}
+
+
+def zone_urgency(last, now, deals):
+    """Order of the price-band searches: the longest unseen first, but a model that brings deals ages up to four times
+    faster, because a good offer of it is gone within hours."""
+    return -(now - last) * (1 + min(3, deals))
 
 
 class RateLimiter:
@@ -684,9 +792,25 @@ ZONE_SPLITS = [(re.compile(pattern), value) for pattern, value in (
     (r"^(mini|air|neo|avata|mavic)(\d)(\w+)$", r"\1 \2 \3"))]
 
 
+def ipad_words(group):
+    """ "11-pro-rel2022" -> "ipad pro m2": what sellers of that generation write."""
+    tokens = set(str(group or "").split("-"))
+    line = next((name for name in ("pro", "air", "mini") if name in tokens), "base")
+    year = next((int(token[3:]) for token in tokens if token.startswith("rel")), None)
+    if not year:
+        return None
+    chip = next((name for name, value in IPAD_CHIPS[line].items() if value == year and name.startswith("m")), None)
+    number = next((n for family, table in IPAD_GENERATIONS.items() if family == line for n, value in table.items() if value == year), None)
+    if line == "base":
+        return f"ipad {number}e generatie" if number else None
+    return f"ipad {line} {chip or (number if line in ('air', 'mini') else year) or year}"
+
+
 def zone_term(q, group):
     """Search words of a model group: "128gb-promax" of iPhone 15 -> "iphone 15 pro max". None: not searchable."""
     base = str(q.get("zone_base") or "").strip()
+    if q.get("grouper") == "ipad":
+        return ipad_words(group)
     if not base or not group or group in ("unknown", "other"):
         return None
     drop = set(q.get("zone_drop") or [])
@@ -709,7 +833,7 @@ def plan_deal_zones(db, cfg, now, limit):
     settings = cfg.get("search") or {}
     low_share, high_share = float(settings.get("zone_low", 0.42)), float(settings.get("zone_high", 0.82))
     since = now - int(cfg.get("market_days", 21)) * 86400
-    zones = []
+    zones, yields = [], deal_yield(db, since)
     for q in cfg.get("queries") or []:
         if not q.get("zone_base"):
             continue
@@ -730,7 +854,8 @@ def plan_deal_zones(db, cfg, now, limit):
             if high < low * 1.1:
                 continue
             row = db.execute("SELECT v FROM meta WHERE k=?", (f"zone:{q['key']}|{term}",)).fetchone()
-            zones.append((int(row[0]) if row else 0, -len(pooled), {"qkey": q["key"], "term": term, "low": round(low), "high": round(high)}))
+            deals = sum(yields.get((q["key"], group), 0) for group in groups)
+            zones.append((zone_urgency(int(row[0]) if row else 0, now, deals), -len(pooled), {"qkey": q["key"], "term": term, "low": round(low), "high": round(high)}))
     zones.sort(key=lambda zone: zone[:2])
     return [zone for _last, _count, zone in zones[:max(0, limit)]]
 
@@ -754,7 +879,7 @@ def plan_discovery_zones(db, cfg, now, discovery_qs, limit):
     settings, search = cfg.get("discovery") or {}, cfg.get("search") or {}
     since = now - int(cfg.get("market_days", 21)) * 86400
     sections = [section for section in settings.get("sections") or [] if section.get("key")]
-    zones = []
+    zones, yields = [], deal_yield(db, since)
     for q in discovery_qs:
         section = next((entry for entry in sections if q["key"] in (entry.get("map") or {}).values()), None)
         if not section:
@@ -775,7 +900,7 @@ def plan_discovery_zones(db, cfg, now, discovery_qs, limit):
             if not identity or high < low * 1.1:
                 continue
             row = db.execute("SELECT v FROM meta WHERE k=?", (f"zone:{q['key']}|{group}",)).fetchone()
-            zones.append((int(row[0]) if row else 0, -len(prices),
+            zones.append((zone_urgency(int(row[0]) if row else 0, now, yields.get((q["key"], group), 0)), -len(prices),
                           {"qkey": q["key"], "group": group, "term": identity["phrase"], "low": round(low), "high": round(high), "section": section}))
     zones.sort(key=lambda zone: zone[:2])
     return [zone for _last, _count, zone in zones[:max(0, limit)]]
@@ -956,6 +1081,17 @@ def wear_cost(q, item):
     return 0.0, None
 
 
+def absolute_date(value):
+    """"Vandaag" and "Gisteren" become a calendar date at once: kept as words they would mean today forever."""
+    text = str(value or "").strip()
+    if not text or re.match(r"\d{4}-\d\d-\d\d", text):
+        return value
+    parsed = parse_listing_datetime(text)
+    if parsed is None:
+        return value
+    return parsed.replace(microsecond=0).isoformat() if text.lower() in ("vandaag", "today") else parsed.date().isoformat()
+
+
 def parse_listing(l):
     """Normalize both current Marktplaats search responses and the documented v2 API."""
     pi, loc = l.get("priceInfo") or {}, l.get("location") or {}
@@ -1016,7 +1152,7 @@ def parse_listing(l):
         "city": location.get("cityName") or "",
         "dist_km": (location.get("distanceMeters") / 1000.0)
         if isinstance(location.get("distanceMeters"), (int, float)) else None,
-        "date": l.get("date") or l.get("dateCreated") or l.get("createdAt"),
+        "date": absolute_date(l.get("date") or l.get("dateCreated") or l.get("createdAt")),
         "url": url,
         "lat": _coordinate(location.get("latitude"), -90, 90),
         "lon": _coordinate(location.get("longitude"), -180, 180),
@@ -1139,6 +1275,113 @@ def normalize_group(group):
     return "-".join(sorted(tokens))
 
 
+# iPads: one generation has many names ("9e gen", "2021", "10.2 A13", "A2602") and one name many generations ("iPad Pro
+# 11"), hundreds of euros apart. The group is built from the release year, whatever words the seller used. Mirrored by
+# web/lib/ipad.ts; both are checked against ipad_fixtures.json.
+IPAD_GENERATIONS = {
+    "pro12.9": {1: 2015, 2: 2017, 3: 2018, 4: 2020, 5: 2021, 6: 2022}, "pro11": {1: 2018, 2: 2020, 3: 2021, 4: 2022},
+    "pro13": {}, "pro": {}, "pro10.5": {}, "pro9.7": {},
+    "air": {1: 2013, 2: 2014, 3: 2019, 4: 2020, 5: 2022, 6: 2024, 7: 2025, 8: 2026},
+    "mini": {1: 2012, 2: 2013, 3: 2014, 4: 2015, 5: 2019, 6: 2021, 7: 2024},
+    "base": {5: 2017, 6: 2018, 7: 2019, 8: 2020, 9: 2021, 10: 2022, 11: 2025},
+}
+IPAD_CHIPS = {
+    "pro": {"a12x": 2018, "a12z": 2020, "m1": 2021, "m2": 2022, "m4": 2024, "m5": 2025},
+    "air": {"a14": 2020, "m1": 2022, "m2": 2024, "m3": 2025, "m4": 2026}, "mini": {"a15": 2021, "a17": 2024},
+    "base": {"a13": 2021, "a14": 2022, "a16": 2025},
+}
+IPAD_CHIP_RE = re.compile(r"\b(m[1-5]|a1[2-7][xz]?)\b", re.I)
+IPAD_ORDINAL_RE = re.compile(r"\b(\d{1,2})\s*(?:e|de|ste|th|rd|nd|st)?\s*[.-]?\s*gen(?:eratie|eration)?\b|\bgen(?:eratie|eration)?\.?\s*(\d{1,2})\b", re.I)
+IPAD_PENCIL_RE = re.compile(r"\bpencil\s*\(?(?:pro|usb-?c?|\d(?:\s*(?:e|de|nd|st))?(?:\s*gen\w*)?)?\)?", re.I)
+
+
+def ipad_release(title, description=""):
+    """(family, release year) of an iPad: ("pro11", 2020). The year is None when nobody named the generation or when
+    the names contradict each other ("iPad Pro" with an M3 chip does not exist: it is an Air)."""
+    head = IPAD_PENCIL_RE.sub(" ", str(title or "")).lower()
+    line = "pro" if re.search(r"\bpro\b", head) else "air" if re.search(r"\bair\b", head) else "mini" if re.search(r"\bmini\b", head) else "base"
+    family = line
+    if line == "pro":
+        size = re.search(r"\b(12[.,\s]?9|13|11|10[.,]5|9[.,]7)(?!\s*(?:gb|gen|e\b|%))", head)
+        family = "pro" + re.sub(r"[,\s]", ".", size.group(1)) if size else "pro"
+        family = "pro12.9" if family == "pro129" else family
+    years = set(IPAD_GENERATIONS[family].values()) | set(IPAD_CHIPS[line].values())
+    if family in ("pro13", "pro12.9", "pro11"):
+        years = {year for year in years if (year >= 2024 or family != "pro13") and (year <= 2022 or family != "pro12.9")}
+
+    def named(text, whole):
+        found, wrong = set(), False
+        for chip in IPAD_CHIP_RE.findall(text):
+            year = IPAD_CHIPS[line].get(chip.lower())
+            if year is None and line == "mini" and chip.lower() == "a12":
+                year = 2019
+            if year:
+                found.add(year)
+            elif whole or chip.lower().startswith("m"):
+                wrong = True  # a chip this family never had
+        for first, second in IPAD_ORDINAL_RE.findall(text):
+            year = IPAD_GENERATIONS[family].get(int(first or second))
+            if year:
+                found.add(year)
+        if whole:
+            for number in re.findall({"air": r"\bair\s*([1-8])(?![\d.,]|\s*(?:gb|inch))", "mini": r"\bmini\s*([1-7])(?![\d.,]|\s*gb)",
+                                      "base": r"\bipad\s*([5-9]|10)(?![\d.,]|\s*(?:gb|inch|\"|”|2\b|9\b))"}.get(line, r"(?!)"), text):
+                found.add(IPAD_GENERATIONS[line][int(number)])
+            found |= {int(year) for year in re.findall(r"\b(20[12]\d)\b", text) if int(year) in years} if not found else set()
+        return found, wrong
+
+    found, wrong = named(head, True)
+    body = IPAD_PENCIL_RE.sub(" ", str(description or "")).lower()
+    # Descriptions mention other devices too: only wording that is clearly about this iPad counts.
+    about = " ".join(re.findall(r"(?:ipad|model|chip|processor|generatie)[^.\n]{0,40}|\b(?:m[1-5]|a1\d[xz]?)[\s-]*(?:chip|processor)", body))
+    told, told_wrong = named(about, False)
+    if wrong or told_wrong or len(found) > 1 or re.search(r"\bipad\s*\d\s*/\s*\d\b", head):
+        return family, None
+    if found and told and not found & told:
+        return family, None
+    chosen = found or told
+    return family, next(iter(chosen)) if len(chosen) == 1 else None
+
+
+def ipad_group(title, text):
+    family, year = ipad_release(title, str(text or "")[len(str(title or "")):] if str(text or "").startswith(str(title or "")) else text)
+    head = str(title or "").lower()
+    tokens = {"ipad"} if family == "base" else {re.match(r"[a-z]+", family).group(0)}
+    if re.search(r"\d", family):
+        tokens.add(re.search(r"[\d.]+", family).group(0))
+    elif family == "air" and (year or 0) >= 2024:
+        size = re.search(r"\b(11|13)(?!\s*(?:gb|e\b|gen))", head)
+        tokens |= {size.group(1)} if size else set()
+    if year:
+        tokens.add(f"rel{year}")
+    storage = re.search(r"\b(32|64|128|256|512)\s?gb\b|\b([12])\s?tb\b", head)
+    if storage:
+        tokens.add(storage.group(1) + "gb" if storage.group(1) else storage.group(2) + "tb")
+    if re.search(r"\bcell?ul+ar\b|\b[45]g\b|\blte\b|\bsim\s?-?kaart", head):
+        tokens.add("cellular")
+    return "-".join(sorted(tokens))
+
+
+REGROUPED = "2"
+
+
+def regroup_listings(db, queries):
+    """Once per change of the naming rules: stored listings move to today's groups, so their prices keep counting."""
+    if db.execute("SELECT 1 FROM meta WHERE k='regrouped' AND v=?", (REGROUPED,)).fetchone():
+        return
+    by_key = {q["key"]: q for q in queries}
+    for key in ("ipad", "microphone-dji", "mp-home"):
+        if key not in by_key:
+            continue
+        for listing_id, group, title in db.execute("SELECT id, grp, title FROM listings WHERE qkey=?", (key,)).fetchall():
+            storage = re.search(r"\b\d+(?:gb|tb)\b", str(group or "")) if key == "ipad" else None
+            renamed = item_group(by_key[key], {"title": title, "text": title, "model_hint": storage.group(0) if storage else None})
+            if renamed != group:
+                db.execute("UPDATE listings SET grp=? WHERE id=?", (renamed, listing_id))
+    db.execute("INSERT OR REPLACE INTO meta(k, v) VALUES('regrouped', ?)", (REGROUPED,))
+    db.commit()
+
+
 def item_group(q, item):
     """Model group of a parsed listing: its title plus the storage the seller filled in separately."""
     hint = item.get("model_hint") or ""
@@ -1152,6 +1395,8 @@ def model_group_for(q, title, text):
     if isinstance(q, dict) and q.get("discovery"):
         identity = discovery_identity(q, title)
         return identity["key"] if identity else "unknown"
+    if isinstance(q, dict) and q.get("grouper") == "ipad":
+        return ipad_group(title, text)
     if isinstance(q, dict) and q.get("group_ignore"):
         title = re.sub(q["group_ignore"], " ", title or "", flags=re.I)  # "met pro controller" is no PS5 Pro
     group = group_of(q, title)
@@ -1255,6 +1500,10 @@ NAMED_MODELS = {
     "delonghi": {"dedica", "magnifica", "eletta", "dinamica", "primadonna", "rivelia"},
     "apple": {"homepod", "duo"}, "asus": {"ally"}, "valve": {"index"}, "bambu-lab": {"a1", "p1s", "p1p", "x1c", "x1"},
 }
+# Brands whose line names cover several kinds of appliance, and the kinds that are not the line's usual product.
+NAMED_LINES = {"kitchenaid", "smeg", "kenwood", "sage"}
+APPLIANCE_RE = re.compile(r"\b(?:koffiemolen|bonenmaler|grinder|waterkoker|broodrooster|toaster|blender|staafmixer|handmixer|"
+                          r"food\s?processor|foodprocessor|hakmolen|melkopschuimer|ijsmachine|citruspers|mengkom|kom)\b")
 NOISE_WORDS = set("""
     nieuw nieuwe nieuwstaat new brand used gebruikt tweedehands zgan zo goed als in de het een en of voor te koop tekoop
     aangeboden gratis verzending verzenden ophalen bezorgen nette net netjes mooie mooi goede goed prima perfect perfecte
@@ -1478,6 +1727,13 @@ def discovery_identity(q, title):
     sizes = list(capacity) if q.get("capacity_matters") else []
     if q.get("screen_matters"):
         sizes += sorted({m.group(0) for m in re.finditer(r"\b\d{2}inch\b", main)})
+    # "KitchenAid Artisan" is a mixer, a coffee grinder and a kettle: without a model number the kind of appliance decides.
+    if brand in NAMED_LINES and not any(re.search(r"\d", token) for token in model):
+        kind = APPLIANCE_RE.search(text)
+        if kind:
+            noun = re.sub(r"\s+", "", kind.group(0))
+            model.append(noun)
+            phrase.append(kind.group(0))
     key = "-".join([brand] + sorted(dict.fromkeys(model)) + sizes)
     implied = any(surface.split()[0] in FAMILY_BRAND for surface in phrase)
     words = ([] if implied or not explicit else [brand.replace("-", " ")]) + phrase
@@ -1496,15 +1752,21 @@ LEGO_PART_RE = re.compile(
     r"\b(?:verlichting|lichtset|light\s*(?:kit|set)|led[\s-]*(?:set|kit|licht|light|verlichting)|light\s*my\s*bricks|"
     r"briksmax|lightailing|vonado|game\s+of\s+bricks|display\s*(?:case|kast|box)|vitrine|acryl\w*|plexiglas|"
     r"incompleet|niet\s+compleet|onvolledig|(?:bijna|grotendeels|vrijwel)\s+compleet|"
-    r"zonder\s+(?:de\s+)?(?:minifig\w*|poppetjes|figuren|figuurtjes|boekje|instructies?)|"
+    r"zonder\s+(?:de\s+)?(?:mini\s?-?fig\w*|poppetjes|figuren|figuurtjes|boekje|instructies?)|"
     r"alleen\s+(?:de\s+)?(?:doos|minifig\w*|poppetjes|figuren|boekje|instructies?|handleiding|stickers?|onderdelen)|"
     r"lege\s+doos|losse?\s+(?:stenen|onderdelen|delen|steentjes)|(?<!alle\s)onderdelen|parts|stickervel|sticker\s*sheet|"
     r"(?:voor|for)\s+(?:de\s+|het\s+|een\s+)?lego)\b"
     r"|^\W*(?:lego\s+)?(?:instructie\w*|bouwinstructie\w*|handleiding|bouwbeschrijving|boekje)\b"
     r"|\b(?:[1-9]\d?)\s*%\s*compleet", re.I)
 LEGO_BULK_RE = re.compile(r"\b(?:kilo|kg|verzameling|gemengd|mix|bak|emmer|doos\s+vol|zak\s+vol)\b|\b\d+\s*(?:sets|setjes)\b", re.I)
-LEGO_DESCRIPTION_RE = re.compile(r"\b(?:incompleet|niet\s+compleet|onvolledig|(?:bijna|grotendeels|vrijwel)\s+compleet)\b"
-                                 r"|\b(?:[1-9]\d?)\s*%\s*compleet", re.I)
+_LEGO_FIGURES = r"(?:mini\s?-?fig\w*|poppetjes?|figuren|figuurtjes?|poppen)"
+LEGO_DESCRIPTION_RE = re.compile(
+    r"\b(?:incompleet|niet\s+(?:meer\s+)?compleet|onvolledig|(?:bijna|grotendeels|vrijwel)\s+compleet)\b|\b(?:[1-9]\d?)\s*%\s*compleet"
+    # The figures are often worth more than the bricks.
+    r"|\b(?:zonder|excl(?:usief|\.)?|muv|m\.u\.v\.?|behalve|met\s+uitzondering\s+van)\s+(?:de\s+|het\s+|alle\s+)?" + _LEGO_FIGURES + r"\b"
+    r"|\b" + _LEGO_FIGURES + r"\b[^.\n]{0,20}\b(?:ontbre\w+|mis(?:t|sen)|zijn\s+er\s+niet|zitten\s+er\s+niet)\b"
+    # Half built and fallen apart: nobody can tell whether it is complete.
+    r"|\b(?:[1-3]\s*/\s*[2-4]|half|halverwege|deels|gedeeltelijk|driekwart)\s+(?:af)?gebouwd\b|\buit\s+elkaar\s+gevallen\b", re.I)
 
 
 def lego_rejection(title, description):
@@ -2425,6 +2687,8 @@ def risks(it):
         return None
     if LENS_TITLE_RE.search(title) and LENS_SCRATCH_RE.search(text):
         return None  # on a lens a scratch is damage, not wear
+    if STRIPPED_RE.search(text):
+        return None  # comparable listings include the missing part
     return [label for rx, label in SOFT if rx.search(it["text"])]
 
 
@@ -2526,13 +2790,14 @@ def profit_floors(q, price, rules):
     return min_profit, min_roi, deal_profit
 
 
-def deal_status(q, economics, confidence, discount):
+def deal_status(q, economics, confidence, discount, profit_low=None):
     """"strong", "good" or None for a listing valued against real used prices."""
     threshold = float(q.get("threshold", 0.25))
     good_threshold = float(q.get("good_threshold", max(0.12, threshold - 0.08)))
     if not economics or not economics["profitable"] or economics["estimated_profit"] < economics["minimum_deal_profit"] or discount is None:
         return None
-    if confidence == "high" and discount >= threshold and economics["profit_roi"] >= max(0.30, float(q.get("strong_min_roi", 0.30))):
+    # "Best" must hold when the resale goes badly too; a loss in that case leaves it a good deal at most.
+    if confidence == "high" and (profit_low is None or profit_low >= 0) and discount >= threshold and economics["profit_roi"] >= max(0.30, float(q.get("strong_min_roi", 0.30))):
         return "strong"
     return "good" if discount >= good_threshold else None
 
@@ -3523,12 +3788,20 @@ def euro_text(value):
 
 def deal_message(deal, upgraded=False, dropped=False):
     """Telegram card for one deal: what it is, why it pays, and how far to go when negotiating."""
-    head = {"strong": "🔥 Best deal", "good": "✅ Good deal"}[deal["status"]] + (" · повышен" if upgraded else "")
+    head = {"strong": "🔥 Очень выгодно", "good": "✅ Выгодно"}[deal["status"]] + (" · повышен" if upgraded else "")
     if dropped and deal.get("previous_price"):
         head = f"📉 Цена снижена: {euro_text(deal['previous_price'])} → {euro_text(deal['price'])} · " + head
     lines = [f"<b>{head}</b> · {html_lib.escape(str(deal.get('category_label') or ''))}", html_lib.escape(str(deal.get("title") or "")), "",
              f"Цена: <b>{euro_text(deal['price'])}</b> · рынок ≈ {euro_text(deal['market_value'])}" if deal.get("market_value") else f"Цена: <b>{euro_text(deal['price'])}</b>",
              f"Прибыль после расходов: <b>{euro_text(deal['estimated_profit'])}</b> (ROI {round(float(deal.get('profit_roi') or 0) * 100)}%)"]
+    if deal.get("profit_low") is not None and deal["profit_low"] < deal["estimated_profit"]:
+        low = deal["profit_low"]
+        lines.append(f"Если продать дёшево: {'+' if low >= 0 else '−'}{euro_text(abs(low))}")
+    demand = deal.get("demand") or {}
+    if demand.get("level") == "high":
+        lines.append(f"Спрос высокий: зарезервированы {demand['reserved']} из {demand['listed']}" + (f", обычно за {demand['days']} дн." if demand.get("days") else ""))
+    elif demand.get("level") == "low":
+        lines.append("Спрос низкий: продавать придётся дольше")
     if deal.get("max_offer_price"):
         lines.append(f"Торг: начни с {euro_text(deal['opening_offer_price'])}, максимум {euro_text(deal['max_offer_price'])}")
     place = " · ".join(str(item) for item in (deal.get("city"), f"{round(deal['distance_km'])} км" if isinstance(deal.get("distance_km"), (int, float)) and deal["distance_km"] >= 0 else None) if item)
@@ -3831,10 +4104,15 @@ def deal_score(deal, listing_age_hours):
             + (0 if spread is None else 2 if spread <= 0.25 else 1 if spread <= 0.5 else 0)
         evidence = min(25.0, evidence) * (0.5 if deal.get("market_stale") else 1)
     liquidity = 10 * min(1.0, (samples + 0.5 * int(deal.get("marktplaats_samples") or 0)) / 30)
+    demand = deal.get("demand") or {}
+    if demand.get("level"):
+        # Known demand: half of the part is how many of the model get reserved, half how much of it is on offer.
+        liquidity = liquidity / 2 + 5 * min(1.0, float(demand.get("share") or 0) / 0.2)
     age = listing_age_hours
     freshness = 0 if age is None else 15 if age <= 6 else 12 if age <= 24 else 9 if age <= 72 else 6 if age <= 168 else 3 if age <= 336 else 0
     risk = -(min(12, 4 * len(deal.get("warning_flags") or [])) + (10 if deal.get("price_type") == "AUCTION" else 0)
-             + (8 if deal.get("needs_confirmation") else 0))
+             + (8 if deal.get("needs_confirmation") else 0)
+             + (6 if deal.get("profit_low") is not None and float(deal["profit_low"]) < 0 else 0))
     total = profit_part + roi_part + evidence + liquidity + freshness + risk
     clean = lambda value: int(value) if float(value).is_integer() else value
     parts = {name: clean(_half_up(value, 1)) for name, value in (
@@ -3882,6 +4160,7 @@ def run_once(cfg, db, dry=False):
 
     now = int(time.time())
     window = now - cfg.get("market_days", 21) * 86400
+    regroup_listings(db, [*cfg["queries"], *discovery_queries(cfg)])
     min_n = cfg.get("min_samples", 8)
     candidate_min_n = cfg.get("candidate_min_samples", 3)
     fails = 0
@@ -4268,6 +4547,15 @@ def run_once(cfg, db, dry=False):
     min_seller_days = int(auth_cfg.get("min_seller_age_days", 0))
     page_budget = {"left": int(auth_cfg.get("pages_per_run", 60)) if min_seller_days else 0}
     condition_factors = learn_condition_factors(db, window)
+    category_factors = learn_category_factors(db, window, condition_factors)
+    demand = demand_stats(db, window)
+
+    def worst_case(q, price, estimate, sample_count, wear):
+        """Profit when the item only brings what the cheap quarter of comparable listings asks."""
+        if not estimate.get("low"):
+            return None
+        return calculate_resale_economics(q, price, estimate["low"], sample_count, "market_blend", None, cfg, wear)["estimated_profit"]
+
     min_family = int((cfg.get("market_blend") or {}).get("min_comparables", 6))
     metrics["conditionFactors"] = condition_factors
     for q, candidates, ai_decisions in pending_evaluations:
@@ -4327,7 +4615,7 @@ def run_once(cfg, db, dry=False):
                 q, float(item["price"]), condition_bucket(item.get("item_condition")), comps,
                 {"value": (valuation.get("conservative_value") or market_value) if fresh_external and market_value else None,
                  "count": used_count, "domains": len(used_domains), "confidence": confidence, "spread": spread},
-                {"price": new_anchor, "sources": new_sources}, condition_factors, cfg, sold=sold, family=family)
+                {"price": new_anchor, "sources": new_sources}, category_factors.get(qkey, condition_factors), cfg, sold=sold, family=family)
             if estimate["method"] in ("nl+eu", "nl", "eu"):
                 reference_type = "market_blend"
                 valuation_price = estimate["value"]
@@ -4343,6 +4631,7 @@ def run_once(cfg, db, dry=False):
                              "resale_factor": round(estimate["value"] / new_anchor, 4)}
 
             economics = None
+            profit_low = None
             market_display_price = None
             wear, wear_note = wear_cost(q, item)
             if valuation_price is not None:
@@ -4351,10 +4640,14 @@ def run_once(cfg, db, dry=False):
                 economics = calculate_resale_economics(q, item["price"], valuation_price, sample_count, reference_type, reference, cfg, wear)
                 market_display_price = estimate["value"] if reference_type == "market_blend" else economics["expected_resale_price"]
                 discount = 1 - item["price"] / market_display_price if market_display_price else None
+                if reference_type == "market_blend":
+                    profit_low = worst_case(q, item["price"], estimate, sample_count, wear)
 
             profitable = bool(economics and economics["profitable"] and economics["estimated_profit"] >= economics["minimum_deal_profit"])
             if reference_type == "market_blend":
-                decided = deal_status(q, economics, confidence, discount)
+                decided = deal_status(q, economics, confidence, discount, profit_low)
+                if decided == "strong" and START_BID_FLAG in flags:
+                    decided = "good"  # the final price is still open
                 if decided:
                     status = decided
                     metrics["strongDeals" if decided == "strong" else "goodDeals"] += 1
@@ -4452,11 +4745,12 @@ def run_once(cfg, db, dry=False):
                 status = "candidate"
                 reason = "ИИ заметил отличие от обычного товара (комплектация или дефект) — цены не сравниваются"
             # Generations of one name differ by hundreds of euros ("iPad mini"): without it there is nothing to compare.
-            if status in ("strong", "good") and q.get("generation_regex") and not re.search(q["generation_regex"], item.get("text") or item["title"], re.I):
+            if status in ("strong", "good") and (not re.search(r"\brel\d{4}\b", group) if q.get("grouper") == "ipad" else
+                                                q.get("generation_regex") and not re.search(q["generation_regex"], item.get("text") or item["title"], re.I)):
                 metrics["strongDeals" if status == "strong" else "goodDeals"] -= 1
                 metrics["reviewCandidates"] += 1
                 status = "candidate"
-                reason = "Поколение модели не указано — спроси у продавца, цены поколений сильно различаются"
+                reason = "Поколение модели не указано или противоречиво — спроси у продавца, цены поколений сильно различаются"
             item = {**item, "new_price": new_anchor}
             # A would-be deal is opened before it is shown: is it still for sale, what does the whole description say,
             # what do others bid, and how long is the seller on Marktplaats.
@@ -4486,7 +4780,9 @@ def run_once(cfg, db, dry=False):
                     wear, wear_note = wear_cost(q, item)
                     economics = calculate_resale_economics(q, price_to_pay, valuation_price, sample_count, reference_type, reference, cfg, wear)
                     discount = 1 - price_to_pay / market_display_price if market_display_price else None
-                    decided = deal_status(q, economics, confidence, discount) if reference_type == "market_blend" \
+                    if reference_type == "market_blend":
+                        profit_low = worst_case(q, price_to_pay, estimate, sample_count, wear)
+                    decided = deal_status(q, economics, confidence, discount, profit_low) if reference_type == "market_blend" \
                         else (status if economics["profitable"] and economics["estimated_profit"] >= economics["minimum_deal_profit"] else None)
                     metrics[counter] -= 1
                     if not decided:
@@ -4495,7 +4791,7 @@ def run_once(cfg, db, dry=False):
                         record_evaluation(db, listing_id, qkey, "rejected", why, now, listing_id in seen_in_search)
                         feed_deals.pop(listing_id, None)
                         continue
-                    status = decided
+                    status = "good" if START_BID_FLAG in flags else decided
                     counter = "strongDeals" if status == "strong" else "goodDeals"
                     metrics[counter] += 1
                     seller = seller_record(db, (facts.get("seller") or {}).get("id") or item.get("seller_id"), now) or seller
@@ -4568,6 +4864,9 @@ def run_once(cfg, db, dry=False):
                 "price_type": item.get("ptype") or previous.get("price_type") or "FIXED",
                 "reserved": False,
                 "market_spread": spread,
+                # Profit when the resale goes badly, and how well the model sells.
+                "profit_low": profit_low, "market_low": estimate["low"] if reference_type == "market_blend" else None,
+                "demand": demand_for(demand, qkey, group),
                 # Market value from the three anchors (see market_basis), in this listing's condition.
                 "market_value": estimate["value"] if reference_type == "market_blend" else None,
                 "market_basis": {key: estimate[key] for key in ("method", "confidence", "condition", "factor", "agree", "capped", "nl", "eu", "new", "sold")}

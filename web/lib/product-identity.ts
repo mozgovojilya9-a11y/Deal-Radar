@@ -5,6 +5,8 @@
  * model group), so different generations, capacities or editions are never
  * merged into one price.
  */
+import { canonicalIpad } from "./ipad";
+
 
 export type MatchLevel = "exact" | "variant" | "similar" | "accessory" | "mismatch";
 
@@ -93,7 +95,7 @@ const NOISE_WORDS = new Set([
 ]);
 
 export function normalizeText(value: string): string {
-  return value
+  return canonicalIpad(value)
     .normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
     .replace(/ø/g, "o")

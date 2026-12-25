@@ -6,7 +6,7 @@ export type ScoreParts = { profit: number; roi: number; evidence: number; liquid
 export const SCORE_MAX: ScoreParts = { profit: 30, roi: 20, evidence: 25, liquidity: 10, freshness: 15, risk: -30 };
 
 type Scored = Pick<Deal, "estimated_profit" | "profit_roi" | "market_confidence" | "market_samples" | "external_domains"
-  | "market_spread" | "market_stale" | "marktplaats_samples" | "warning_flags" | "price_type" | "needs_confirmation">;
+  | "market_spread" | "market_stale" | "marktplaats_samples" | "warning_flags" | "price_type" | "needs_confirmation" | "demand" | "profit_low">;
 
 const halfUp = (value: number, digits = 0) => Math.floor(value * 10 ** digits + 0.5) / 10 ** digits;
 
@@ -29,10 +29,13 @@ export function dealScore(deal: Partial<Scored>, listingAgeHours: number | null)
       + (spread === null ? 0 : spread <= 0.25 ? 2 : spread <= 0.5 ? 1 : 0);
     evidence = Math.min(25, evidence) * (deal.market_stale ? 0.5 : 1);
   }
-  const liquidity = 10 * Math.min(1, (samples + 0.5 * Math.trunc(Number(deal.marktplaats_samples) || 0)) / 30);
+  let liquidity = 10 * Math.min(1, (samples + 0.5 * Math.trunc(Number(deal.marktplaats_samples) || 0)) / 30);
+  // Known demand: half of the part is how many of the model get reserved, half how much of it is on offer.
+  if (deal.demand?.level) liquidity = liquidity / 2 + 5 * Math.min(1, (Number(deal.demand.share) || 0) / 0.2);
   const age = listingAgeHours;
   const freshness = age === null || !Number.isFinite(age) ? 0 : age <= 6 ? 15 : age <= 24 ? 12 : age <= 72 ? 9 : age <= 168 ? 6 : age <= 336 ? 3 : 0;
-  const risk = -(Math.min(12, 4 * (deal.warning_flags?.length || 0)) + (deal.price_type === "AUCTION" ? 10 : 0) + (deal.needs_confirmation ? 8 : 0));
+  const risk = -(Math.min(12, 4 * (deal.warning_flags?.length || 0)) + (deal.price_type === "AUCTION" ? 10 : 0) + (deal.needs_confirmation ? 8 : 0)
+    + (deal.profit_low != null && deal.profit_low < 0 ? 6 : 0));
   const total = profitPart + roiPart + evidence + liquidity + freshness + risk;
   return {
     total: Math.max(0, Math.min(100, halfUp(total))),
