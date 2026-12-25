@@ -102,6 +102,7 @@ export async function GET(request: NextRequest) {
       queue: { awaitingRecheck: feed.scannerStats?.awaitingRecheck ?? null, externalQueued: feed.scannerStats?.externalQueued ?? null,
         externalResearched: feed.scannerStats?.externalResearched ?? null, externalValued: feed.scannerStats?.externalValued ?? null },
       priceChanges: feed.priceChanges || [],
+      fastMovers: feed.fastMovers || [],
       rejected: feed.rejected || [],
     }, { headers: { "Cache-Control": paywallEnabled() ? "private, no-store" : "public, s-maxage=60, stale-while-revalidate=120" } });
   } catch (error) {

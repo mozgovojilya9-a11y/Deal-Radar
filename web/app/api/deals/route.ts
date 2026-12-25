@@ -78,7 +78,7 @@ function isRecent(deal: Deal) {
     && publishedAt <= Date.now() + 5 * 60 * 1000;
 }
 
-type Sort = "profit" | "distance" | "newest" | "price" | "discount" | "score";
+type Sort = "profit" | "distance" | "newest" | "price" | "discount" | "score" | "safe";
 
 function numberParam(params: URLSearchParams, name: string, min: number, max: number): number | null {
   const raw = params.get(name);
@@ -160,7 +160,7 @@ export async function GET(request: NextRequest) {
     const exactOnly = params.get("exactOnly") === "1";
     const priceDropOnly = params.get("priceDrop") === "1";
     const sortParam = params.get("sort") as Sort | null;
-    const sort: Sort = sortParam && ["profit", "distance", "newest", "price", "discount", "score"].includes(sortParam) ? sortParam : "profit";
+    const sort: Sort = sortParam && ["profit", "distance", "newest", "price", "discount", "score", "safe"].includes(sortParam) ? sortParam : "profit";
     const hasLocation = lat !== null && lon !== null;
     // Favourites are requested by id and are never hidden by filters.
     const ids = new Set((params.get("ids") || "").split(",").map((id) => id.trim()).filter((id) => /^[a-z0-9_-]{1,40}$/i.test(id)).slice(0, 300));
@@ -213,6 +213,7 @@ export async function GET(request: NextRequest) {
       if (sort === "score") return score(b, distanceWeight) - score(a, distanceWeight);
       if (sort === "newest") return Date.parse(b.first_detected_at || b.detected_at) - Date.parse(a.first_detected_at || a.detected_at);
       if (sort === "price") return a.price - b.price;
+      if (sort === "safe") return (b.profit_low ?? -Infinity) - (a.profit_low ?? -Infinity) || (b.estimated_profit ?? 0) - (a.estimated_profit ?? 0);
       if (sort === "discount") return (b.discount ?? -1) - (a.discount ?? -1);
       return (b.estimated_profit ?? -Infinity) - (a.estimated_profit ?? -Infinity);
     });

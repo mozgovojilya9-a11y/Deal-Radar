@@ -11,14 +11,14 @@ import { DealGrid } from "../DealGrid";
 import { Icon, ageLabel, euro } from "../ui";
 
 export type Tier = "all" | "strong" | "good" | "verify" | "candidate";
-export type Sort = "profit" | "score" | "distance" | "discount" | "newest" | "price";
-export const SORTS: Array<[Sort, string]> = [["profit", "По прибыли"], ["score", "По баллу сделки"], ["distance", "Ближе ко мне"], ["discount", "По скидке"], ["newest", "Сначала новые"], ["price", "Сначала дешевле"]];
+export type Sort = "profit" | "score" | "distance" | "discount" | "newest" | "price" | "safe";
+export const SORTS: Array<[Sort, string]> = [["profit", "По прибыли"], ["score", "По баллу сделки"], ["safe", "С запасом прибыли"], ["distance", "Ближе ко мне"], ["discount", "По скидке"], ["newest", "Сначала новые"], ["price", "Сначала дешевле"]];
 
 /** Catalogue view state kept by the page, so it survives switching tabs. */
-export type CatalogFilters = { search: string; category: string; dropsOnly: boolean; cheapOnly: boolean; tier: Tier };
+export type CatalogFilters = { search: string; category: string; dropsOnly: boolean; cheapOnly: boolean; hotOnly: boolean; tier: Tier };
 /** "Недорогие": bargains that need little money up front. */
 export const CHEAP_LIMIT = 100;
-export const NO_FILTERS: CatalogFilters = { search: "", category: "", dropsOnly: false, cheapOnly: false, tier: "all" };
+export const NO_FILTERS: CatalogFilters = { search: "", category: "", dropsOnly: false, cheapOnly: false, hotOnly: false, tier: "all" };
 
 const inCategory = (deal: Deal, category: string) =>
   !category || (category.startsWith("group:") ? groupOf(deal.category_key) === category.slice(6) : deal.category_key === category);
@@ -32,15 +32,16 @@ export function CatalogTab({ deals, counts, scannedAt, lastLoaded, loading, refr
   settings: SearchSettings; onSettings: (next: SearchSettings) => void; activeCount: number; onOpenSettings: () => void;
   savedIds: string[]; newIds: Set<string>; onSave: (id: string) => void; onOpen: (deal: Deal) => void;
 }) {
-  const { search, category, dropsOnly, cheapOnly, tier } = filters;
+  const { search, category, dropsOnly, cheapOnly, hotOnly, tier } = filters;
   // This tab is mounted after hydration, so device storage can be read on the first render.
   const [savedSearches, setSavedSearches] = useState<SavedSearch[]>(() => typeof window === "undefined" ? [] : loadJson(SAVED_KEY, readSavedSearches));
   const [history, setHistory] = useState<string[]>(() => typeof window === "undefined" ? [] : loadJson(HISTORY_KEY, readHistory));
   const [focused, setFocused] = useState(false);
 
   const matchesSearch = useMemo(() => catalogMatcher(search), [search]);
-  const visible = useMemo(() => deals.filter((deal) => inCategory(deal, category) && (!dropsOnly || deal.price_dropped_at) && (!cheapOnly || deal.price <= CHEAP_LIMIT) && matchesSearch(deal)),
-    [deals, category, matchesSearch, dropsOnly, cheapOnly]);
+  const visible = useMemo(() => deals.filter((deal) => inCategory(deal, category) && (!dropsOnly || deal.price_dropped_at) && (!cheapOnly || deal.price <= CHEAP_LIMIT) && (!hotOnly || deal.demand?.level === "high") && matchesSearch(deal)),
+    [deals, category, matchesSearch, dropsOnly, cheapOnly, hotOnly]);
+  const hotCount = useMemo(() => deals.filter((deal) => deal.demand?.level === "high" && deal.status !== "candidate").length, [deals]);
   const cheapCount = useMemo(() => deals.filter((deal) => deal.price <= CHEAP_LIMIT && deal.status !== "candidate").length, [deals]);
   const dropCount = useMemo(() => deals.filter((deal) => deal.price_dropped_at).length, [deals]);
   const byTier = useMemo(() => ({
@@ -64,7 +65,7 @@ export function CatalogTab({ deals, counts, scannedAt, lastLoaded, loading, refr
     [item.text, item.category ? categoryName(item.category) : "", item.dropsOnly ? "↓ цена" : ""].filter(Boolean).join(" · ");
   const scanAgeHours = scannedAt && lastLoaded ? (lastLoaded - new Date(scannedAt).getTime()) / 3_600_000 : null;
   const shown = tier === "all" ? null : byTier[tier];
-  const listKey = [tier, category, search, sort, dropsOnly, cheapOnly].join("|");
+  const listKey = [tier, category, search, sort, dropsOnly, cheapOnly, hotOnly].join("|");
   const grid = (list: Deal[]) => <DealGrid deals={list} savedIds={savedIds} newIds={newIds} resetKey={listKey} onSave={onSave} onOpen={onOpen} />;
 
   function remember() {
@@ -135,6 +136,7 @@ export function CatalogTab({ deals, counts, scannedAt, lastLoaded, loading, refr
       ) : null}
 
       <div className="active-chips">
+        {hotCount || hotOnly ? <button type="button" className={hotOnly ? "chip-on" : "chip-toggle"} aria-pressed={hotOnly} onClick={() => onFilters({ hotOnly: !hotOnly })}>Быстро продаются · {hotCount}</button> : null}
         {cheapCount || cheapOnly ? <button type="button" className={cheapOnly ? "chip-on" : "chip-toggle"} aria-pressed={cheapOnly} onClick={() => onFilters({ cheapOnly: !cheapOnly })}>Недорогие до €{CHEAP_LIMIT} · {cheapCount}</button> : null}
         {dropCount || dropsOnly ? <button type="button" className={dropsOnly ? "chip-on" : "chip-toggle"} aria-pressed={dropsOnly} onClick={() => onFilters({ dropsOnly: !dropsOnly })}>↓ Цена снижена · {dropCount}</button> : null}
         {settings.location && settings.radiusKm !== null ? <button type="button" onClick={() => onSettings({ ...settings, radiusKm: null })}>≤ {settings.radiusKm} км от {settings.location.city || settings.location.label} ×</button> : null}
@@ -152,7 +154,7 @@ export function CatalogTab({ deals, counts, scannedAt, lastLoaded, loading, refr
       ) : null}
 
       <div className="seg" role="tablist" aria-label="Тип предложений">
-        {([["all", "Выгодные", byTier.strong.length + byTier.good.length], ["strong", "Best", byTier.strong.length], ["good", "Good", byTier.good.length], ["verify", "⚠ Подлинность", byTier.verify.length], ["candidate", "Ждут оценки", byTier.candidate.length]] as const)
+        {([["all", "Выгодные", byTier.strong.length + byTier.good.length], ["strong", "Отличные", byTier.strong.length], ["good", "Хорошие", byTier.good.length], ["verify", "Подлинность", byTier.verify.length], ["candidate", "Ждут оценки", byTier.candidate.length]] as const)
           .filter(([key, , count]) => key !== "verify" || count > 0 || tier === "verify").map(([key, name, count]) => (
           <button type="button" role="tab" aria-selected={tier === key} key={key} className={tier === key ? "on" : ""} onClick={() => onFilters({ tier: key })}>{name}<b>{count}</b></button>
         ))}
@@ -165,12 +167,12 @@ export function CatalogTab({ deals, counts, scannedAt, lastLoaded, loading, refr
       ) : !visible.length ? (
         <div className="state-panel"><div className="state-icon">⌁</div><h3>Ничего не подходит</h3>
           <p>{counts?.feed ? "В каталоге " + counts.feed.toLocaleString("ru-RU") + " выгодных предложений, но они не проходят текущие фильтры." : "Подтверждённо выгодных предложений сейчас нет. Здесь появятся только те, где прибыль подтверждена независимыми ценами."}</p>
-          {activeCount || category || search || dropsOnly || cheapOnly ? <button className="secondary-button" onClick={() => { onFilters({ search: "", category: "", dropsOnly: false, cheapOnly: false }); onSettings({ ...DEFAULT_SETTINGS, location: settings.location }); }}>Сбросить фильтры</button> : null}
+          {activeCount || category || search || dropsOnly || cheapOnly || hotOnly ? <button className="secondary-button" onClick={() => { onFilters({ search: "", category: "", dropsOnly: false, cheapOnly: false, hotOnly: false }); onSettings({ ...DEFAULT_SETTINGS, location: settings.location }); }}>Сбросить фильтры</button> : null}
         </div>
       ) : shown ? (shown.length ? grid(shown) : <p className="tier-empty">В этой группе сейчас пусто.</p>) : (
         <div className="deal-tiers">
-          {byTier.strong.length ? <section className="deal-tier strong-tier"><div className="tier-heading"><h3>Best deals<span>{byTier.strong.length}</span></h3><p>Высокая уверенность: независимые цены с ≥2 площадок, прибыль после всех расходов</p></div>{grid(byTier.strong)}</section> : null}
-          {byTier.good.length ? <section className="deal-tier good-tier"><div className="tier-heading"><h3>Good deals<span>{byTier.good.length}</span></h3><p>Подтверждённая прибыль, уверенность средняя или запас меньше</p></div>{grid(byTier.good)}</section> : null}
+          {byTier.strong.length ? <section className="deal-tier strong-tier"><div className="tier-heading"><h3>Отличные сделки<span>{byTier.strong.length}</span></h3><p>Высокая уверенность: независимые цены с ≥2 площадок, прибыль после всех расходов</p></div>{grid(byTier.strong)}</section> : null}
+          {byTier.good.length ? <section className="deal-tier good-tier"><div className="tier-heading"><h3>Хорошие сделки<span>{byTier.good.length}</span></h3><p>Подтверждённая прибыль, уверенность средняя или запас меньше</p></div>{grid(byTier.good)}</section> : null}
           {!byTier.strong.length && !byTier.good.length ? <p className="tier-empty">Подтверждённо выгодных предложений сейчас нет. Объявления без рыночной цены — во вкладке «Ждут оценки».</p> : null}
           {byTier.verify.length ? <section className="deal-tier auth-tier"><div className="tier-heading"><h3>⚠ Проверить подлинность<span>{byTier.verify.length}</span></h3><p>Выгодно, только если это оригинал: цена подозрительно низкая или есть признаки подделки. Без уведомлений — проверь товар сам.</p></div>{grid(byTier.verify)}</section> : null}
         </div>

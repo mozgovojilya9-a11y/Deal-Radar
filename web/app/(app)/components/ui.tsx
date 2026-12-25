@@ -5,11 +5,9 @@ import { scoreTone } from "@/lib/score";
 export function euro(value: number | null | undefined, decimals = false): string {
   if (value === null || value === undefined || !Number.isFinite(Number(value))) return "—";
   const amount = Number(value);
-  return new Intl.NumberFormat("nl-NL", {
-    style: "currency", currency: "EUR",
-    minimumFractionDigits: decimals && amount % 1 ? 2 : 0,
-    maximumFractionDigits: decimals && amount % 1 ? 2 : 0,
-  }).format(amount);
+  const digits = decimals && amount % 1 ? 2 : 0;
+  const text = new Intl.NumberFormat("ru-RU", { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(Math.abs(amount));
+  return (amount < 0 && /[1-9]/.test(text) ? "−€" : "€") + text;
 }
 
 export function ageLabel(value: string | null | undefined): string {
@@ -28,6 +26,11 @@ export function dateLabel(value: string | null | undefined): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return String(value);
   return new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "short" }).format(date);
+}
+
+/** The first value that is a real date: older records hold the shop's own words ("Vandaag"). */
+export function firstDate(...values: Array<string | null | undefined>): string | null {
+  return values.find((value) => value && Number.isFinite(new Date(value).getTime())) ?? null;
 }
 
 export function pct(value: number | null | undefined): string {
@@ -80,7 +83,7 @@ export function ScoreRing({ score, size = 38 }: { score: number; size?: number }
   );
 }
 
-export const STATUS_LABEL = { strong: "Очень выгодно", good: "Хорошая цена", candidate: "На проверке", reserved: "Зарезервировано" } as const;
+export const STATUS_LABEL = { strong: "Отличная сделка", good: "Хорошая сделка", candidate: "На проверке", reserved: "Зарезервировано" } as const;
 export const CONFIDENCE_LABEL: Record<string, string> = {
   high: "высокая", preliminary: "предварительная", retail_proxy: "по цене нового", none: "нет данных",
 };

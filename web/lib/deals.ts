@@ -205,6 +205,8 @@ export type RunDay = {
   durationSeconds: number; best: number; good: number; catalogSize: number; catalogProfit: number;
 };
 export type PriceChange = { key: string; value: number; previous: number; change: number; checkedAt: string; previousAt: string };
+/** A model buyers take fast: share of listings already reserved, usual days until a buyer, usual asking price. */
+export type FastMover = { name: string; category_key: string; category_label: string; price: number; listed: number; reserved: number; share: number; days: number | null };
 export type RejectedDeal = {
   listing_id: string; title: string; price: number; market_value: number | null; estimated_profit: number | null;
   listing_url: string | null; category_label: string; category_key: string; reason: string; image_url?: string | null;
@@ -220,5 +222,6 @@ export type DealFeed = {
   runHistory?: RunRecord[];
   runDaily?: RunDay[];
   priceChanges?: PriceChange[];
+  fastMovers?: FastMover[];
   rejected?: RejectedDeal[];
 };

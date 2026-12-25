@@ -33,7 +33,7 @@ SCANNER_DATA_VERSION = "4"
 # Raise when valuation rules change: Good/Strong deals decided under older rules are re-checked at once.
 # 4: authenticity check (possible fakes are held for a manual check).
 # 5: market value from the new price, Marktplaats listings in the same condition and used prices abroad.
-VALUATION_RULES = 9
+VALUATION_RULES = 10
 # Raise when the external price search changes: models it found nothing for are searched again at once.
 # 3: BCC.nl and Google Search (Gemini) for shop prices; used value capped by the new price.
 RESEARCH_RULES = 3
@@ -321,6 +321,7 @@ def market_price_samples(db, qkey, grp, exclude_id, since):
 CONDITION_LABEL = {"new": "новый", "like_new": "как новый", "used": "б/у", "refurbished": "восстановленный"}
 # Asking price of a condition relative to all listings of a model; learned from the data every run.
 DEFAULT_CONDITION_FACTORS = {"new": 1.12, "like_new": 1.03, "used": 0.9, "refurbished": 0.98}
+OPENED_CONDITIONS = ("like_new", "used")
 # A used unit is worth at most this share of the shop price of a new one.
 NEW_PRICE_CAPS = {"new": 0.92, "like_new": 0.85, "used": 0.78, "refurbished": 0.85}
 # "PS5 + 2 controllers + 5 games", "met 3 lenzen", "incl. 4 games": a bundle asks more than the unit alone and must
@@ -441,14 +442,17 @@ def learn_condition_factors(db, since, qkey=None, defaults=DEFAULT_CONDITION_FAC
             for bucket, values in ratios.items()}
 
 
-def market_estimate(q, price, bucket, comps, eu, new, factors, cfg, sold=(), family=()):
+def market_estimate(q, price, bucket, comps, eu, new, factors, cfg, sold=(), family=(), general=None):
     """Market value of one listing in its condition. Pure: no network, no database.
 
     comps: nl_comparables(); eu: {"value", "count", "domains", "confidence", "spread"} of used offers outside
     Marktplaats; new: {"price", "sources"} of a solid new price in shops (or None values); factors: condition factors.
     sold: reserved listings of the model (someone agreed to buy at about that price); family: listings of the same
-    model with other optional details, used only when the exact model has too few.
+    model with other optional details, used only when the exact model has too few. general: condition factors over all
+    categories. The category's own `factors` compare with its Marktplaats listings, sealed ones included; prices of
+    opened items (abroad, or here) already leave that premium out and take the general factor only.
     """
+    general = general or factors
     settings = cfg.get("market_blend") or {}
     min_same = int(settings.get("min_same_condition", 5))
     min_all = int(settings.get("min_comparables", 6))
@@ -467,7 +471,15 @@ def market_estimate(q, price, bucket, comps, eu, new, factors, cfg, sold=(), fam
     def all_conditions(rows):
         """Prices in this condition, two ways: each converted by its own condition, or all by one factor. The lower counts."""
         converted, plain = _robust([in_condition(comp) for comp in rows]), _robust([comp["price"] * factor for comp in rows])
-        return converted if not plain or statistics.median(converted) <= statistics.median(plain) else plain
+        prices = converted if not plain or statistics.median(converted) <= statistics.median(plain) else plain
+        # What sellers really ask for opened ones of this very model says more than a sealed price times a category average.
+        if bucket in OPENED_CONDITIONS and prices:
+            share = float(general.get(bucket, 1.0))
+            opened = _robust([comp["price"] * min(1.0, share / float(general.get(comp["bucket"], 1.0)))
+                              for comp in rows if comp["bucket"] in OPENED_CONDITIONS])
+            if len(opened) >= 3 and statistics.median(prices) < statistics.median(opened) <= statistics.median([comp["price"] for comp in rows]):
+                return opened
+        return prices
 
     everything = all_conditions(comps)
     same = _robust([comp["price"] for comp in comps if comp["bucket"] == bucket]) if known_bucket else []
@@ -477,9 +489,9 @@ def market_estimate(q, price, bucket, comps, eu, new, factors, cfg, sold=(), fam
     liquid = listed + len(sold) >= int(q.get("min_liquidity", 0) or 0)
     if liquid and len(same) >= min_same:
         nl = {"value": statistics.median(same), "count": len(same), "basis": "same", "prices": same}
-    elif liquid and len(everything) >= min_all:
+    elif liquid and len(_robust([comp["price"] for comp in comps])) >= min_all:
         nl = {"value": statistics.median(everything), "count": len(everything), "basis": "all", "prices": everything}
-    elif liquid and len(all_conditions([*comps, *sold, *family])) >= min_all:
+    elif liquid and len(_robust([comp["price"] for comp in [*comps, *sold, *family]])) >= min_all:
         # Too few of the exact model: its close relatives, valued at their lower quartile to stay on the safe side.
         comps = [*comps, *sold, *family]
         wider = all_conditions(comps)
@@ -504,7 +516,8 @@ def market_estimate(q, price, bucket, comps, eu, new, factors, cfg, sold=(), fam
                            "title": str(comp.get("title") or "")[:120], "city": comp.get("city")}
                           for comp in sorted(pool, key=lambda comp: abs(comp["price"] - middle))[:5]]
     # Used offers abroad mix conditions, like "all listings": the same condition factor applies.
-    eu_value = float(eu["value"]) * factor if eu and eu.get("value") else None
+    eu_factor = float(general.get(bucket, factor)) if known_bucket else 1.0
+    eu_value = float(eu["value"]) * eu_factor if eu and eu.get("value") else None
     method, value, agree = None, None, None
     if nl and eu_value:
         agree = abs(nl["value"] - eu_value) / min(nl["value"], eu_value) <= agreement_gap
@@ -630,6 +643,28 @@ def demand_for(stats, qkey, group):
     own, core = stats.get((qkey, group)), stats.get((qkey, core_group(group)))
     chosen = own if own and own["level"] else core
     return chosen if chosen and chosen["level"] else None
+
+
+def fast_movers(db, stats, queries, since, limit=20):
+    """The models buyers take fastest, with their usual price: what is worth hunting for right now."""
+    by_key = {q["key"]: q for q in queries}
+    rows = []
+    for (qkey, group), entry in stats.items():
+        q = by_key.get(qkey)
+        if not q or entry["level"] != "high" or core_group(group) != group:
+            continue
+        found = db.execute("SELECT grp, title, price FROM listings WHERE qkey=? AND last_seen>=? AND price>0", (qkey, since)).fetchall()
+        found = [row for row in found if core_group(row[0]) == group]
+        prices = _robust([row[2] for row in found])
+        if len(prices) < 5:
+            continue
+        name = ((discovery_identity(q, found[0][1]) or {}).get("phrase") if q.get("discovery") else zone_term(q, group)) or None
+        if not name:
+            continue
+        rows.append({"name": name, "category_key": qkey, "category_label": q["label"], "price": round(statistics.median(prices)),
+                     "listed": entry["listed"], "reserved": entry["reserved"], "share": entry["share"], "days": entry["days"]})
+    rows.sort(key=lambda row: (-row["share"], -row["listed"]))
+    return rows[:limit]
 
 
 def deal_yield(db, since):
@@ -1362,7 +1397,7 @@ def ipad_group(title, text):
     return "-".join(sorted(tokens))
 
 
-REGROUPED = "2"
+REGROUPED = "3"
 
 
 def regroup_listings(db, queries):
@@ -1370,7 +1405,7 @@ def regroup_listings(db, queries):
     if db.execute("SELECT 1 FROM meta WHERE k='regrouped' AND v=?", (REGROUPED,)).fetchone():
         return
     by_key = {q["key"]: q for q in queries}
-    for key in ("ipad", "microphone-dji", "mp-home"):
+    for key in ("ipad", "microphone-dji", "mp-home", "drones"):
         if key not in by_key:
             continue
         for listing_id, group, title in db.execute("SELECT id, grp, title FROM listings WHERE qkey=?", (key,)).fetchall():
@@ -4615,7 +4650,8 @@ def run_once(cfg, db, dry=False):
                 q, float(item["price"]), condition_bucket(item.get("item_condition")), comps,
                 {"value": (valuation.get("conservative_value") or market_value) if fresh_external and market_value else None,
                  "count": used_count, "domains": len(used_domains), "confidence": confidence, "spread": spread},
-                {"price": new_anchor, "sources": new_sources}, category_factors.get(qkey, condition_factors), cfg, sold=sold, family=family)
+                {"price": new_anchor, "sources": new_sources}, category_factors.get(qkey, condition_factors), cfg, sold=sold, family=family,
+                general=condition_factors)
             if estimate["method"] in ("nl+eu", "nl", "eu"):
                 reference_type = "market_blend"
                 valuation_price = estimate["value"]
@@ -4976,6 +5012,7 @@ def run_once(cfg, db, dry=False):
         "runHistory": run_history,
         "runDaily": run_daily,
         "priceChanges": market_price_changes(db),
+        "fastMovers": fast_movers(db, demand, [*cfg["queries"], *discovery_qs], window),
         "rejected": rejected_sample,
         "valuationVersion": FEED_SCHEMA_VERSION,
         "scannerVersion": SCANNER_DATA_VERSION,

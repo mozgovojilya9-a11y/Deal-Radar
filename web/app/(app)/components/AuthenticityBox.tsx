@@ -10,9 +10,11 @@ export function AuthenticityBox({ deal }: { deal: Deal }) {
   const auth = deal.authenticity;
   const checklist = authChecklist(deal);
   const held = needsAuthCheck(deal);
-  if (!auth && !checklist.length) return null;
   const ai = auth?.ai;
   const seller = auth?.seller;
+  const showsSeller = !deal.seller && seller?.active_years != null;
+  // Nothing found and nothing to check: an empty box says nothing.
+  if (!held && !checklist.length && !auth?.reasons.length && !ai && auth?.risk_level !== "high" && !showsSeller) return null;
   return (
     <section className={"auth-box" + (held ? " held" : "")} aria-label="Проверка подлинности">
       <b>{held ? "⚠ Проверь подлинность перед покупкой" : "Подлинность"}</b>

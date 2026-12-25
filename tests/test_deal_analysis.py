@@ -112,6 +112,45 @@ class DemandTest(unittest.TestCase):
         self.assertIsNone(bot.demand_stats(db, NOW - 21 * DAY)[("k", "pro")]["days"])
 
 
+    def test_fast_movers_name_the_model_and_its_price(self):
+        db = memory_db()
+        for index in range(12):
+            add(db, f"h{index}", "64gb-ipad-rel2021", reserved=1 if index < 5 else 0, sold_after=3, qkey="ipad", price=200 + index)
+        for index in range(30):
+            add(db, f"s{index}", "air-rel2024", qkey="ipad", price=500)
+        rows = bot.fast_movers(db, bot.demand_stats(db, NOW - 21 * DAY), [QUERIES["ipad"]], NOW - 21 * DAY)
+        self.assertEqual([(row["name"], row["reserved"], row["days"]) for row in rows], [("ipad 9e generatie", 5, 3)])
+        self.assertEqual(rows[0]["price"], 206)
+
+
+class CategoryFactorTest(unittest.TestCase):
+    """A category where sealed items ask much more (LEGO) must not mark down prices of opened ones twice."""
+    CFG = json.load(open(os.path.join(ROOT, "config.json"), encoding="utf-8"))
+    GENERAL = {"new": 1.06, "like_new": 1.0, "used": 0.94, "refurbished": 1.0}
+    LEGO = {"new": 1.1, "like_new": 0.75, "used": 0.7, "refurbished": 1.0}
+
+    def estimate(self, bucket, rows, eu=None):
+        comps = [{"price": price, "bucket": kind, "condition": "", "url": "https://x/%d" % n, "title": "x", "city": ""} for n, (price, kind) in enumerate(rows)]
+        return bot.market_estimate({}, 150, bucket, comps, eu, {"price": None, "sources": 0}, self.LEGO, self.CFG, general=self.GENERAL)
+
+    def test_used_prices_abroad_are_not_marked_down_as_if_sealed(self):
+        found = self.estimate("like_new", [(230 + n, "like_new") for n in range(14)], {"value": 250, "count": 59, "domains": 3, "confidence": "high", "spread": 0.2})
+        self.assertTrue(found["agree"])
+        self.assertGreater(found["value"], 235)
+
+    def test_opened_items_of_the_model_outweigh_the_category_average(self):
+        rows = [(150, "new")] * 5 + [(154, "new"), (155, "new"), (140, "like_new"), (145, "used"), (148, "like_new")]
+        self.assertGreaterEqual(self.estimate("like_new", rows)["nl"]["value"], 140)
+
+    def test_sealed_only_evidence_is_still_marked_down(self):
+        self.assertLess(self.estimate("like_new", [(150 + n, "new") for n in range(9)])["nl"]["value"], 120)
+
+    def test_neo_2_is_another_drone(self):
+        group = lambda title: bot.item_group(QUERIES["drones"], {"title": title, "text": title})
+        self.assertNotEqual(group("DJI Neo 2 cameradrone"), group("DJI Neo cameradrone"))
+        self.assertEqual(group("Dji neo 1"), group("DJI Neo"))
+
+
 class WorstCaseTest(unittest.TestCase):
     CFG = {"market_blend": {}, "profitability": {}}
 

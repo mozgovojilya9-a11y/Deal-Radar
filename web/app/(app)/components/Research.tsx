@@ -187,7 +187,7 @@ export function Research({ settings, onOpen }: { settings: SearchSettings; onOpe
           {canFilter && !shownListings.length ? <p className="research-muted">Выгодных объявлений сейчас нет.</p> : null}
           {shownListings.length ? <div className="search-results">{shownListings.slice(0, 200).map((item) => {
             const value = result.valuation.marketValue;
-            const confidence = result.valuation.confidence === "high" ? "High" : result.valuation.confidence === "medium" ? "Medium" : "Low";
+            const confidence = result.valuation.confidence === "high" ? "высокая" : result.valuation.confidence === "medium" ? "средняя" : "низкая";
             return (
               <article className="search-result" key={item.url}>
                 {item.imageUrl
@@ -205,7 +205,7 @@ export function Research({ settings, onOpen }: { settings: SearchSettings; onOpe
                   </div>
                   {item.maxOffer ? <p className="offer-line">Торг: начни с {euro(item.openingOffer)}, максимум {euro(item.maxOffer)}</p> : null}
                   <div className="search-result-actions">
-                    <span className={"confidence-badge c-" + confidence.toLowerCase()}>{confidence}</span>
+                    <span className={"confidence-badge c-" + (result.valuation.confidence === "high" || result.valuation.confidence === "medium" ? result.valuation.confidence : "low")}>{confidence}</span>
                     {item.warning ? <span className="status-warn">⚠ {item.warning}</span> : <span className="status-ok">{item.sellerDays != null ? "✓ продавец " + tenureLabel(item.sellerDays) : "Активно"}</span>}
                     <a href={item.url} target="_blank" rel="noopener noreferrer">Marktplaats ↗</a>
                     {onOpen ? <button type="button" className="link-button" onClick={() => onOpen(toDeal(item, result))}>Спросить AI</button> : null}

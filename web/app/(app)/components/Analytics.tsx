@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { apiFetch } from "@/lib/api-client";
-import type { CatalogCounts, Deal, FunnelStage, PriceChange, RejectedDeal, RunRecord, ScannerStats } from "@/lib/deals";
+import type { CatalogCounts, Deal, FastMover, FunnelStage, PriceChange, RejectedDeal, RunRecord, ScannerStats } from "@/lib/deals";
 import { purchaseInsights, type CategoryStat, type MarketPoint, type PeriodSummary } from "@/lib/analytics";
 import type { Purchase } from "@/lib/purchases";
 import { BreakdownBars, Funnel, LineChart, PriceMarketChart, SignedBars, StackedBars } from "./charts";
+import { FastMovers } from "./FastMovers";
 import { ageLabel, dateLabel, euro, pct } from "./ui";
 
 const fmt = (value: number | null | undefined) => value == null ? "—" : value.toLocaleString("ru-RU");
@@ -33,6 +34,7 @@ type AnalyticsData = {
   sources: Record<string, { ok: number; failed: number; parsed: number; lastError: string | null }>;
   queue: { awaitingRecheck: number | null; externalQueued: number | null; externalResearched: number | null; externalValued: number | null };
   priceChanges: PriceChange[];
+  fastMovers?: FastMover[];
   rejected: RejectedDeal[];
 };
 
@@ -56,7 +58,7 @@ function PeriodBlock({ period, view }: { period: PeriodSummary; view: "market" |
       ) : null}
       <div className="metric-grid">
         {view === "market" ? <>
-          <Tile label={"Новых выгодных " + text} value={fmt(period.newDeals)} hint="впервые признаны Best или Good" tone="green" />
+          <Tile label={"Новых выгодных " + text} value={fmt(period.newDeals)} hint="впервые признаны выгодными" tone="green" />
           <Tile label="Новых объявлений" value={fmt(period.newListings)} hint="впервые увидены радаром" />
         </> : <>
           <Tile label={"Запусков " + text} value={fmt(period.runs)} hint={period.avgDurationSeconds != null ? "в среднем " + period.avgDurationSeconds + " с на цикл" : undefined} />
@@ -149,6 +151,13 @@ export function Analytics({ stats, counts, scannedAt, lastLoaded, purchases, onO
 
       {view === "market" && data ? (
         <>
+          {data.fastMovers?.length ? (
+            <div className="analytics-card-block">
+              <div className="block-head"><h3 className="analytics-title">Что сейчас быстро продаётся</h3><small>доля объявлений, которые уже зарезервированы</small></div>
+              <FastMovers rows={data.fastMovers} onCategory={onCategory} />
+              <p className="analytics-note">По объявлениям Marktplaats за последние три недели. Резерв — почти продажа, но не гарантия.</p>
+            </div>
+          ) : null}
           {data.period ? <PeriodBlock period={data.period} view="market" /> : null}
           <h3 className="analytics-title snapshot-title">Сейчас в каталоге <small>не зависит от периода</small></h3>
           <div className="metric-grid">

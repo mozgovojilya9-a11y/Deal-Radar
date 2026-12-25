@@ -39,7 +39,7 @@ export function ProfileTab({ profile, settings, activeCount, savedCount, hiddenC
       {hiddenCount ? <button type="button" className="v2-row" onClick={onRestoreHidden}><span>Скрытые объявления</span><b>вернуть {hiddenCount}</b></button> : null}
       <div className="v2-card">
         <div className="v2-card-head"><h3>Уведомления в Telegram</h3></div>
-        <p className="v2-hint">Новые Best и Good, а также снижение цены на них придут в чат с ботом, если в GitHub добавлены секреты TELEGRAM_TOKEN и TELEGRAM_CHAT_ID.</p>
+        <p className="v2-hint">Новые отличные и хорошие сделки, а также снижение цены на них придут в чат с ботом, если в GitHub добавлены секреты TELEGRAM_TOKEN и TELEGRAM_CHAT_ID.</p>
         {profile?.id ? <button type="button" className="v2-row" onClick={copyId}><span>Ваш Telegram ID: {profile.id}</span><b>{copied ? "скопирован" : "скопировать"}</b></button> : null}
       </div>
       <p className="v2-hint">Избранное, поиски и настройки хранятся на этом устройстве. Переписка с AI не сохраняется нигде.</p>

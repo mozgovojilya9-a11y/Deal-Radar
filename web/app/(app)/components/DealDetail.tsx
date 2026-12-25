@@ -4,7 +4,8 @@ import { useEffect, useState } from "react";
 import { apiFetch } from "@/lib/api-client";
 import { sellerMessage } from "@/lib/purchases";
 import type { Deal } from "@/lib/deals";
-import { distanceOf } from "./DealCard";
+import { cardSignals, demandText, marketValueOf } from "@/lib/card";
+import { PriceBar, distanceOf } from "./DealCard";
 import { ProductAdvisor } from "./ProductAdvisor";
 import { AuthenticityBox } from "./AuthenticityBox";
 import { MarketBasisBox } from "./MarketBasisBox";
@@ -12,7 +13,7 @@ import { needsAuthCheck } from "@/lib/authenticity";
 import { tenureLabel } from "@/lib/seller";
 import { SCORE_MAX, type ScoreParts } from "@/lib/score";
 import { pricePosition, profitAt, profitSteps } from "@/lib/detail";
-import { CONFIDENCE_LABEL, STATUS_LABEL, ScoreRing, ageLabel, dateLabel, euro, pct } from "./ui";
+import { CONFIDENCE_LABEL, Icon, STATUS_LABEL, ScoreRing, ageLabel, dateLabel, euro, pct } from "./ui";
 
 const SCORE_ROWS: Array<[keyof ScoreParts, string, string]> = [
   ["profit", "Прибыль", "чистая прибыль после торга и комиссий"],
@@ -22,6 +23,8 @@ const SCORE_ROWS: Array<[keyof ScoreParts, string, string]> = [
   ["freshness", "Свежесть", "как давно опубликовано объявление"],
   ["risk", "Риски", "предупреждения, одна площадка"],
 ];
+
+const DEMAND_LABEL = { high: "высокий", normal: "обычный", low: "слабый" } as const;
 
 const REFERENCE_LABEL: Record<string, string> = {
   market_blend: "новый, Marktplaats в том же состоянии, б/у в Европе",
@@ -100,7 +103,9 @@ export function DealDetail({ deal: initial, saved, bought, onSave, onClose, onHi
   const distance = distanceOf(deal);
   // Only independent sources are evidence; legacy Marktplaats comparables are not shown as such.
   const sources = (deal.market_sources || []).filter((source) => /^https:\/\//.test(source.url) && !/marktplaats\.nl|2dehands\.be/.test(source.url));
-  const marketValue = deal.market_value ?? (deal.price_reference_type === "market_blend" || deal.price_reference_type === "external_used" || deal.price_reference_type === "new_retail" ? deal.market_price : null);
+  const marketValue = marketValueOf(deal);
+  // Warnings and authenticity have their own blocks below.
+  const signals = cardSignals(deal, 9).filter((signal) => signal.key !== "flags" && signal.key !== "auth" && signal.key !== "demand");
   const resale = deal.expected_resale_price ?? null;
   const wear = deal.wear_cost ?? 0;
   // With a higher bid on the listing the seller will not take the asking price any more.
@@ -116,8 +121,9 @@ export function DealDetail({ deal: initial, saved, bought, onSave, onClose, onHi
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <section className="detail-modal" role="dialog" aria-modal="true" aria-label={deal.title} onClick={(event) => event.stopPropagation()}>
-        <button className="modal-close" onClick={onClose} aria-label="Закрыть">×</button>
+      <section className="detail-modal deal-modal" role="dialog" aria-modal="true" aria-label={deal.title} onClick={(event) => event.stopPropagation()}>
+        <button className="modal-close" onClick={onClose} aria-label="Закрыть"><Icon name="close" size={20} /></button>
+        <div className="detail-layout">
         <div className="detail-photo">
           {deal.image_url
             // eslint-disable-next-line @next/next/no-img-element
@@ -127,9 +133,24 @@ export function DealDetail({ deal: initial, saved, bought, onSave, onClose, onHi
         <div className="detail-body">
           <div className="eyebrow">{deal.category_label} · {held ? "Проверить подлинность" : STATUS_LABEL[status]}</div>
           <h2>{deal.title}</h2>
-          <div className="detail-price">
-            <strong>{euro(deal.price, true)}</strong>
-            <span>{marketValue != null ? "Рыночная стоимость ≈ " + euro(marketValue, true) : "Рыночная стоимость не подтверждена"}</span>
+          <div className={"deal-summary" + (status === "candidate" ? " muted" : "")}>
+            <div className="deal-numbers">
+              <div className="deal-price"><strong>{euro(deal.price, true)}</strong></div>
+              {deal.estimated_profit != null ? (
+                <div className={"deal-gain" + (status === "candidate" ? " muted" : "")}>
+                  <strong>{deal.estimated_profit > 0 ? "+" : ""}{euro(deal.estimated_profit)}</strong>
+                  <small>{held ? "если оригинал" : status === "candidate" ? "предварительно" : "чистая прибыль"}{deal.profit_roi != null ? " · " + pct(deal.profit_roi) : ""}</small>
+                </div>
+              ) : null}
+            </div>
+            {marketValue != null ? <PriceBar price={deal.price} market={marketValue} approx /> : <p className="detail-muted">Рыночная стоимость не подтверждена</p>}
+            <dl className="summary-rows">
+              {deal.profit_low != null ? <div><dt>Если продать дёшево</dt><dd className={deal.profit_low >= 0 ? "gain" : "loss"}>{deal.profit_low > 0 ? "+" : ""}{euro(deal.profit_low)}{deal.market_low != null ? <small>продажа по {euro(deal.market_low)}</small> : null}</dd></div> : null}
+              {deal.demand ? <div><dt>Спрос</dt><dd className={deal.demand.level === "high" ? "gain" : deal.demand.level === "low" ? "loss" : ""}>{DEMAND_LABEL[deal.demand.level]}<small>{demandText(deal.demand)}</small></dd></div> : null}
+              {deal.max_offer_price && (status !== "candidate" || held) ? <div><dt>Торг</dt><dd>с {euro(deal.opening_offer_price)}<small>не дороже {euro(deal.max_offer_price)}</small></dd></div> : null}
+              {deal.seller ? <div><dt>Продавец</dt><dd>{tenureLabel(deal.seller.days)}<small>на Marktplaats</small></dd></div> : null}
+            </dl>
+            {signals.some((signal) => signal.key !== "seller") ? <ul className="signals">{signals.filter((signal) => signal.key !== "seller").map((signal) => <li key={signal.key} className={signal.tone} title={signal.hint}>{signal.text}</li>)}</ul> : null}
           </div>
 
           {deal.previous_price != null && deal.previous_price !== deal.price ? (
@@ -144,28 +165,9 @@ export function DealDetail({ deal: initial, saved, bought, onSave, onClose, onHi
             <p>{why}</p>
           </div>
 
-          {deal.seller ? <p className="auth-line ok">✓ Продавец {tenureLabel(deal.seller.days)} на Marktplaats</p> : null}
-
           <AuthenticityBox deal={deal} />
 
-          <MarketBasisBox deal={deal} />
-
-          {deal.deal_score != null && deal.score_parts ? (
-            <details className="score-box" open={status !== "candidate"}>
-              <summary><ScoreRing score={deal.deal_score} size={44} /><span><b>Балл сделки {deal.deal_score} из 100</b><small>из чего он складывается</small></span></summary>
-              <ul>{SCORE_ROWS.map(([key, label, hint]) => {
-                const value = deal.score_parts![key];
-                const max = SCORE_MAX[key];
-                return (
-                  <li key={key} className={key === "risk" ? "penalty" : ""}>
-                    <span>{label}<small>{hint}</small></span>
-                    <i aria-hidden="true"><em style={{ width: Math.min(100, Math.abs(value / max) * 100) + "%" }} /></i>
-                    <b>{key === "risk" ? (value ? "−" + Math.abs(value) : "0") : value + " / " + max}</b>
-                  </li>
-                );
-              })}</ul>
-            </details>
-          ) : null}
+          {deal.warning_flags?.length ? <div className="warning-list"><strong>Обрати внимание</strong>{deal.warning_flags.map((flag) => <span key={flag}>⚠ {flag}</span>)}</div> : null}
 
           {(status !== "candidate" || held) && deal.max_offer_price ? (
             <div className="offer-box">
@@ -227,6 +229,27 @@ export function DealDetail({ deal: initial, saved, bought, onSave, onClose, onHi
             </section>
           ) : null}
 
+          <MarketBasisBox deal={deal} />
+
+          {deal.deal_score != null && deal.score_parts ? (
+            <details className="score-box">
+              <summary><ScoreRing score={deal.deal_score} size={44} /><span><b>Балл сделки {deal.deal_score} из 100</b><small>из чего он складывается</small></span></summary>
+              <ul>{SCORE_ROWS.map(([key, label, hint]) => {
+                const value = deal.score_parts![key];
+                const max = SCORE_MAX[key];
+                return (
+                  <li key={key} className={key === "risk" ? "penalty" : ""}>
+                    <span>{label}<small>{hint}</small></span>
+                    <i aria-hidden="true"><em style={{ width: Math.min(100, Math.abs(value / max) * 100) + "%" }} /></i>
+                    <b>{key === "risk" ? (value ? "−" + Math.abs(value) : "0") : value + " / " + max}</b>
+                  </li>
+                );
+              })}</ul>
+            </details>
+          ) : null}
+
+          <details className="source-list more-facts">
+            <summary>Все данные оценки</summary>
           <dl className="evidence-grid">
             <div><dt>Цена продавца</dt><dd>{euro(deal.price, true)}</dd></div>
             <div><dt>Рыночная стоимость</dt><dd>{euro(marketValue, true)}</dd></div>
@@ -247,6 +270,7 @@ export function DealDetail({ deal: initial, saved, bought, onSave, onClose, onHi
             {deal.price_history && deal.price_history.length > 1 ? <div><dt>История цены</dt><dd>{deal.price_history.map((point) => euro(point.price)).join(" → ")}</dd></div> : null}
             {deal.next_check_at && status === "candidate" ? <div><dt>След. проверка</dt><dd>{dateLabel(deal.next_check_at)} {new Date(deal.next_check_at).toLocaleTimeString("ru-RU", { hour: "2-digit", minute: "2-digit" })}</dd></div> : null}
           </dl>
+          </details>
 
           {deal.status_history && deal.status_history.length > 1 ? (
             <section className="timeline-box" aria-label="История оценки">
@@ -261,7 +285,7 @@ export function DealDetail({ deal: initial, saved, bought, onSave, onClose, onHi
           ) : null}
 
           {sources.length ? (
-            <details className="source-list" open={sources.length <= 4}>
+            <details className="source-list">
               <summary>Магазины и б/у площадки в Европе · {sources.length}</summary>
               <ul>{sources.map((source) => (
                 <li key={source.url}><a href={source.url} target="_blank" rel="noopener noreferrer">
@@ -272,15 +296,10 @@ export function DealDetail({ deal: initial, saved, bought, onSave, onClose, onHi
               ))}</ul>
             </details>
           ) : deal.market_basis ? null : <p className="detail-muted">Данных о цене пока мало{deal.valuation_reason ? ": " + deal.valuation_reason : ""}. Сканер перепроверит модель.</p>}
-
+        </div>
+        <div className="detail-about">
           <p className="detail-desc">{deal.description === undefined ? "Загружаю описание…" : deal.description || "Описание отсутствует в объявлении."}</p>
           <div className="detail-facts"><span>⌖ {deal.city || "Нидерланды"}{distance != null ? " · " + Math.round(distance) + " км" : ""}</span>{deal.price_type === "MIN_BID" ? <span>Торг открыт{deal.min_bid ? ": ставки от " + euro(deal.min_bid) : ""}</span> : null}{deal.bids ? <span>Ставок: {deal.bids}, лучшая {euro(deal.best_bid)}</span> : null}{deal.battery ? <span>Батарея {deal.battery}%</span> : null}{deal.views != null ? <span>{deal.views.toLocaleString("ru-RU")} просмотров{deal.favorites ? " · ♥ " + deal.favorites : ""}</span> : null}</div>
-          {deal.warning_flags?.length ? <div className="warning-list"><strong>Обрати внимание</strong>{deal.warning_flags.map((flag) => <span key={flag}>⚠ {flag}</span>)}</div> : null}
-
-          <div className="detail-actions">
-            <a className="primary-button" href={deal.listing_url} target="_blank" rel="noopener noreferrer">Открыть на Marktplaats ↗</a>
-            <button className="secondary-button" onClick={onSave} aria-pressed={saved}>{saved ? "♥ В избранном" : "♡ В избранное"}</button>
-          </div>
 
           <div className="detail-tools">
             <button type="button" className="tool-button" aria-expanded={panel === "buy"} onClick={() => setPanel(panel === "buy" ? "" : "buy")}>{bought ? "✓ Куплено" : "Я купил"}</button>
@@ -304,6 +323,11 @@ export function DealDetail({ deal: initial, saved, bought, onSave, onClose, onHi
                 <span className="advisor-toggle-arrow">+</span>
               </button>}
         </div>
+        </div>
+          <div className="detail-actions">
+            <a className="primary-button" href={deal.listing_url} target="_blank" rel="noopener noreferrer">Открыть на Marktplaats ↗</a>
+            <button type="button" className={"secondary-button save-wide" + (saved ? " active" : "")} onClick={onSave} aria-pressed={saved} aria-label={saved ? "Убрать из избранного" : "В избранное"}><Icon name="heart" size={20} /><span>{saved ? "В избранном" : "В избранное"}</span></button>
+          </div>
       </section>
     </div>
   );

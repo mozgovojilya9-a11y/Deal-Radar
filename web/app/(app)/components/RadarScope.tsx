@@ -44,7 +44,7 @@ export function RadarScope({ deals, waiting, onOpen }: { deals: Deal[]; waiting:
         </button>
       ) : null}
       <div className="radar-legend" aria-hidden="true">
-        <span><i className="strong" />Best</span><span><i className="good" />Good</span><span><i className="dropped" />цена снижена</span><span>крупнее — больше прибыль</span>
+        <span><i className="strong" />отличные</span><span><i className="good" />хорошие</span><span><i className="dropped" />цена снижена</span><span>крупнее — больше прибыль</span>
       </div>
     </div>
   );

@@ -208,15 +208,15 @@ export default function HomePage() {
       </header>
 
       <StatusBanner subscription={subscription} onUpgrade={() => setPaywallOpen(true)} />
-      <InstallPrompt />
+      {tab === "overview" ? <InstallPrompt /> : null}
 
       <div className="tab-view" key={tab}>
         {locked && tab !== "profile" ? (
           <section className="content-section">
             {tab === "overview" ? (
               <div className="locked-kpis">
-                <div className="kpi best"><span>Best deals сейчас</span><strong>{counts?.byStatus.strong ?? "—"}</strong></div>
-                <div className="kpi good"><span>Good deals сейчас</span><strong>{counts?.byStatus.good ?? "—"}</strong></div>
+                <div className="kpi best"><span>Отличных сделок</span><strong>{counts?.byStatus.strong ?? "—"}</strong></div>
+                <div className="kpi good"><span>Хороших сделок</span><strong>{counts?.byStatus.good ?? "—"}</strong></div>
                 <div className="kpi"><span>Проверено за запуск</span><strong>{stats?.unique?.toLocaleString("ru-RU") ?? "—"}</strong></div>
               </div>
             ) : null}
@@ -224,9 +224,8 @@ export default function HomePage() {
           </section>
         ) : null}
         {!locked && tab === "overview" ? (
-          <Dashboard deals={shownDeals} stats={stats} scannedAt={scannedAt} lastLoaded={lastLoaded} saved={saved} onSave={toggleSaved} onOpen={setSelected}
-            onShowAll={(tier) => showCatalog({ tier, dropsOnly: false, cheapOnly: false })} onShowDrops={() => showCatalog({ tier: "all", dropsOnly: true, cheapOnly: false })}
-            onShowCheap={() => showCatalog({ tier: "all", dropsOnly: false, cheapOnly: true, search: "", category: "" })} />
+          <Dashboard deals={shownDeals} stats={stats} scannedAt={scannedAt} lastLoaded={lastLoaded} loading={loading} saved={saved} onSave={toggleSaved} onOpen={setSelected}
+            onShow={(patch) => showCatalog({ ...NO_FILTERS, ...patch })} />
         ) : null}
         {!locked && tab === "home" ? (
           <CatalogTab deals={shownDeals} counts={counts} scannedAt={scannedAt} lastLoaded={lastLoaded} loading={loading} refreshing={refreshing} error={error}
@@ -239,7 +238,7 @@ export default function HomePage() {
             onPickCategory={(category) => showCatalog({ category })} />
         ) : null}
         {!locked && tab === "analytics" ? <Analytics stats={stats} counts={counts} scannedAt={scannedAt} lastLoaded={lastLoaded} purchases={purchases}
-          onOpen={setSelected} onCategory={(category) => showCatalog({ category, tier: "all", dropsOnly: false, cheapOnly: false, search: "" })} /> : null}
+          onOpen={setSelected} onCategory={(category) => showCatalog({ ...NO_FILTERS, category })} /> : null}
         {!locked && tab === "saved" ? (
           <SavedTab savedIds={saved} onSavedIds={changeSaved} location={settings.location} purchases={purchases} onPurchases={changePurchases}
             newIds={newIds} onSave={toggleSaved} onOpen={setSelected} onBrowse={() => openTab("home")} />
@@ -258,6 +257,7 @@ export default function HomePage() {
       </footer>
 
       <nav className="bottom-nav" aria-label="Основная навигация">
+        <div className="nav-brand"><div className="brand-mark" aria-hidden="true"><Icon name="target" size={18} /></div><div className="brand-name">Deal Radar</div></div>
         {NAV.map(([key, icon, label]) => {
           const active = tab === key || (key === "saved" && tab === "profile");
           const badge = key === "home" ? newIds.size : key === "saved" ? saved.length : 0;

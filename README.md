@@ -278,6 +278,8 @@ cd web && npm test                             # identity, prices, economics, ad
 - Filters for category, price range, minimum discount, and distance.
 - Catalog refresh every 2 minutes and when the app returns to the foreground.
 - Local favorites and display preferences.
+- **Condition factors.** Learned over all categories and per category (sealed LEGO asks far more than a built set). The category factor converts Marktplaats prices only; used prices abroad take the general factor. Three or more opened items of the same model outweigh the converted average.
+- **Worst case and demand.** `profit_low` is the profit at the cheap quarter of comparable listings; a "strong" deal must not lose money there. `demand` is the share of a model's listings already reserved; `fastMovers` in the feed lists the models buyers take fastest (overview and Analytics).
 - **Seller tenure.** Every would-be Best/Good listing is opened first. Sellers with fewer than `authenticity.min_seller_age_days` (90) on Marktplaats never enter the catalogue; when the page cannot be read the listing waits without an alert. The page also gives the whole description (the search cuts it at 200 characters), bids and reservation status.
 - **Deal zones.** `search.zone_requests` searches per run look for one model inside its deal band (0.42–0.82 of the typical price), newest first, longest unseen first. Listings found this way are marked `biased` and do not count towards the typical price while enough others exist.
 - **Cheap items.** `profitability.price_tiers` ask fewer euros and a higher return below €400 (mirrored in `web/lib/economics.ts`).

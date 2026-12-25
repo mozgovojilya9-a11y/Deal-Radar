@@ -4,7 +4,7 @@ import { useState } from "react";
 
 /** Series colours are the app's theme tokens, so Best/Good look the same in charts, cards and the radar, in both themes. */
 export const SERIES = { best: "var(--accent)", good: "var(--good)", watchlist: "var(--warn)" } as const;
-export const SERIES_LABEL = { best: "Best deals", good: "Good deals", watchlist: "Watchlist" } as const;
+export const SERIES_LABEL = { best: "Отличные", good: "Хорошие", watchlist: "Ждут цены" } as const;
 
 const fmt = (value: number) => value.toLocaleString("ru-RU");
 
@@ -152,7 +152,7 @@ export function PriceMarketChart({ points, onPick }: { points: PricePoint[]; onP
   return (
     <figure className="chart">
       <div className="chart-legend">
-        <span><i style={{ background: SERIES.best }} />Best</span><span><i style={{ background: SERIES.good }} />Good</span>
+        <span><i style={{ background: SERIES.best }} />отличные</span><span><i style={{ background: SERIES.good }} />хорошие</span>
         <span><i style={{ background: "var(--neutral)" }} />оценено, без прибыли</span>
       </div>
       <svg viewBox={`0 0 ${width} ${height}`} role="group" aria-label="Цена объявления против рыночной цены">
